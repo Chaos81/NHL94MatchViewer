@@ -22,11 +22,19 @@ from emu import Emu
 from lowload import breathe, gentle
 from paths import RUNS, WORK
 
-BASE = 110
+BASE = 112
 WINDOW, SEEDS, COOL, LINE = 300, 4, 200, 178
 R = lambda k: 0xB04A + k * 0x80   # noqa: E731
 # a variant: the Home bot's settings changed from the moment on
 VARIANTS = {
+    "goalie from farther": {"gk_cfg": {"out": 170, "mid": 110}},        # (the base 112: within 120 out, 70 of the middle)
+    "goalie 20 out": {"gk_cfg": {"depth": 20.0}},                       # (the base: 14 out on the line to the puck)
+    "goalie 10 out": {"gk_cfg": {"depth": 10.0}},
+    "goalie, any heading": {"gk_cfg": {"in": -9.0}},                    # (the base: only a carrier coming in)
+    "cover": {"cover113": True},                                        # the one-timer's receiver covered (bot.COVER113)
+    "cover, always": {"cover113": True, "cover_cfg": {"mate": None}},   # even with none of ours on the carrier
+    "slot hold": {"v91": True},                                         # version 91's slot hold in the pass lane
+    "slot hold, rush back": {"v91": True, "v97": True},                 # and 97's way back on their rush
     "goalie, alone": {"gk112": True},                                   # the goalie taken against a carrier in alone (bot.GK112)
     "goalie, any": {"gk112": True, "gk_cfg": {"alone": False}},        # against any carrier coming in up the middle
     "goalie, alone, deep": {"gk112": True, "gk_cfg": {"depth": 6.0}},
@@ -81,7 +89,7 @@ def play_out(e, state, seed, home, away):
     last = next((x for x in reversed(away.log) if x["ev"] in ("shot", "strike")), None)
     by = (last.get("kind", "one-timer") if last else "none") if ga else None      # the shot that scored
     me = next((k for k in range(6) if e.b(R(k) + 0x62) & 8), None)
-    ev = Counter(x["ev"] for x in home.log if x["ev"].startswith("def ") or x["ev"] in ("gk take", "slot hold", "rush back", "switch", "backcheck", "poke", "corner press"))
+    ev = Counter(x["ev"] for x in home.log if x["ev"].startswith("def ") or x["ev"] in ("gk take", "cover", "slot hold", "rush back", "switch", "backcheck", "poke", "corner press"))
     return dict(gf=gf, ga=ga, at=at, won=won, pen=e.w(STATS[0] + 6) - pen0,
                 by=by, goalie=me is not None and e.b(R(me) + 0x35) == 0,
                 shots=sum(1 for x in away.log if x["ev"] in ("shot", "strike")),
@@ -197,12 +205,13 @@ def report(runs):
                 S = [sum(r[v]["shots"] - r["base"]["shots"] for r in m["rows"]) / len(m["rows"]) for m in L]
                 ms = sum(S) / len(S)
                 ss = (sum((d - ms) ** 2 for d in S) / max(1, len(S) - 1) / len(S)) ** 0.5
-                foll = rate(L, v, lambda r: r["ev"].get("def start", 0) + r["ev"].get("gk take", 0))
+                foll = rate(L, v, lambda r: r["ev"].get("def start", 0) + r["ev"].get("cover", 0) + r["ev"].get("slot hold", 0))
                 txt += f"; net against the base {100 * mu:+.1f} +- {100 * se:.1f} goals, shots {ms:+.2f} +- {ss:.2f}; spells begun {foll:.1f}"
             print(txt)
     line("all", M)
     D = [m for m in M if any(r["base"].get("kinds", {}).get("deke") for r in m["rows"])]
     line("entries where the base faced a deke", D)
+    line("entries where the base faced a one-timer", [m for m in M if any(r["base"].get("kinds", {}).get("one-timer") for r in m["rows"])])
     line("Home's men back: 0-2", [m for m in M if m["back"] <= 2])
     line("Home's men back: 3+", [m for m in M if m["back"] >= 3])
     B = [r["base"] for m in M for r in m["rows"]]
@@ -212,7 +221,7 @@ def report(runs):
               f"Home's own skater the goalie at the goal: {sum(1 for r in G if r.get('goalie'))} of {len(G)}")
         print("what Home's defence did in a play-out (events a play-out), goal against / none:",
               {k: (round(sum(r["ev"].get(k, 0) for r in G) / max(1, len(G)), 2), round(sum(r["ev"].get(k, 0) for r in B if not r["ga"]) / max(1, len(B) - len(G)), 2))
-               for k in ("slot hold", "rush back", "switch", "backcheck", "poke", "corner press")})
+               for k in ("gk take", "cover", "slot hold", "rush back", "switch", "backcheck", "poke")})
     print("their shots by kind (base):", dict(sum((Counter(r["base"]["kinds"]) for m in M for r in m["rows"]), Counter()).most_common(8)))
 
 

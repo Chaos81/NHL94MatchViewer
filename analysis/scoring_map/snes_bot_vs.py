@@ -8,6 +8,7 @@ difference over its two games. Per game: goals and shots by team, each bot's log
 python snes_bot_vs.py RUN "A options" "B options" PAIRS [minutes] [--part=i/k]  -> paths.RUNS / RUN / vs.pIofK.jsonl
 python snes_bot_vs.py report RUN ..."""
 import json
+import os
 import sys
 import time
 from collections import Counter
@@ -47,6 +48,9 @@ def setup(rom, n):
         other()
         e.run(4, hold=["START"])
         e.run(60)
+    if os.environ.get("NHL94_SNES_MANUAL"):          # manual goalies (goaliemode1 / 2 $1C90 / $1C92; the game's default is Automatic)
+        m.setw(0x1C90, 1)
+        m.setw(0x1C92, 1)
     m.setw(R.OPTPEN, 2)
     m.setw(R.SEED, (0x9E37 * (n + 1)) & 0xFFFF or 1)
     m.setw(R.SEED + 2, (0x7F4A * (n + 3)) & 0xFFFF or 1)
@@ -84,6 +88,7 @@ def game(rom, seed, opts1, opts2):
         goals, shots = kept
     return dict(seed=seed, frames=frames, done=m.w(R.GSP) >= 3, pad1_team=t1, goals=goals, shots=shots,
                 persons=[persons[0], persons[1], persons["n"]],
+                manual=[m.w(0x1C90), m.w(0x1C92)],
                 logs=[dict(Counter(x["ev"] + (":" + str(x["kind"]) if x.get("kind") else "") for x in b.log)) for b in bots])
 
 

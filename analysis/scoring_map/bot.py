@@ -789,7 +789,13 @@ PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, 
 # of our net, within "mid" of the middle, coming in, and ("alone") none of our skaters within "near" of him or goal
 # side within "ahead": B held until the pad has the goalie (17 frames), then PENSHOT's line from the net's middle to
 # the puck, "depth" out. No threat any more: B tapped to go back to a skater.
-GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 60, "depth": 14.0, "tol": 2.5, "loose": 70}
+GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 60, "depth": 14.0, "tol": 2.5, "loose": 70,
+         "take": "B", "leave": "B"}        # the SNES: X takes the goalie (snes_bot `gk`)
+# Trial 113 (2026-12-12): the one-timer's receiver covered. One-timers are the second source of goals against the
+# bot's defence (122 of 514 in gen_def_rollout.py). Their carrier in our zone and one of theirs without the puck
+# within "slot" of the spot "front" out from our net: the bot's skater stands "off" from him on the line to the
+# carrier (the pass lane), unless ("mate") none of ours is within "mate" of the carrier, when it plays him as before.
+COVER113 = {"zone": 178, "front": 40, "slot": 60, "off": 10, "there": 5, "mate": 45, "burst": 40}
 DEF111 = {"scale": (12.0, 12.0, 0.6, 0.6, 10.0, 10.0, 0.6, 0.6), "start": 2.2, "drop": 3.2, "stick": 0.5, "ahead": 4,
           "cell": 24.0, "every": 3, "zone": 178, "c": True, "b": True, "file": "gen_defence_frames.json"}
 _DEF111 = None
@@ -822,7 +828,11 @@ class Bot:
         self.dn = None
         self.gk112 = version == 112                 # 112: 110 taking its goalie against a carrier in on him (GK112)
         self.gk_cfg = dict(GK112)
-        if version in (111, 112):
+        self.cover113 = version == 113             # trial 113: 112 covering the one-timer's receiver (COVER113)
+        self.cover_cfg = dict(COVER113)
+        if version == 113:
+            self.gk112 = True
+        if version in (111, 112, 113):
             version = 110
         self.nn105 = version == 105                 # 105: 103 following people's goals frame by frame (NN105)
         self.nn105_cfg = dict(NN105)
@@ -1129,7 +1139,7 @@ class Bot:
                     return []
                 return pad(dir_to(tx - m["x"], ty - m["y"]))
             self.gk_b = not getattr(self, "gk_b", False)   # back to a skater: B tapped
-            return ["B"] if self.gk_b else []
+            return [G["leave"]] if self.gk_b else []
         if threat and self.frame >= getattr(self, "gk_wait", 0):
             if self.frame - getattr(self, "gk_take", -999) > 120:
                 self.note("gk take", out=round(abs(ny - P[owner]["y"])))
@@ -1139,7 +1149,7 @@ class Bot:
                 self.note("gk none")
                 self.gk_wait = self.frame + 3600
                 return None
-            return ["B"]
+            return [G["take"]]
         return None
 
     def ps_goalie(self, P, me):
@@ -2659,6 +2669,30 @@ class Bot:
             c = P[owner]
             if owner in self.mine:                  # a teammate the computer runs has it: get open ahead
                 return pad(dir_to(0, s))
+            if self.cover113:
+                V = self.cover_cfg
+                if NET_Y + s * c["y"] < V["zone"] and m["pos"] not in (0, 0xFF):
+                    sx, sy = 0.0, -s * (NET_Y - V["front"])
+                    rs = [(math.hypot(P[k]["x"] - sx, P[k]["y"] - sy), k) for k in self.theirs if k != owner and P[k]["pos"] not in (0, 0xFF)]
+                    rs = [r for r in rs if r[0] < V["slot"]]
+                    d_mate = min((math.hypot(P[k]["x"] - c["x"], P[k]["y"] - c["y"]) for k in self.mine
+                                  if k != me and P[k]["pos"] not in (0, 0xFF)), default=999)
+                    if rs and (V["mate"] is None or d_mate < V["mate"]):
+                        a = P[min(rs)[1]]
+                        ex, ey = c["x"] - a["x"], c["y"] - a["y"]
+                        el = math.hypot(ex, ey) or 1
+                        px, py = a["x"] + V["off"] * ex / el, a["y"] + V["off"] * ey / el
+                        if self.frame - getattr(self, "cover_f", -999) > 120:
+                            self.note("cover", out=round(NET_Y + s * c["y"]))
+                        self.cover_f = self.frame
+                        gx, gy = px - m["x"], py - m["y"]
+                        gd = math.hypot(gx, gy)
+                        if gd < V["there"]:
+                            return []
+                        if gd > V["burst"] and self.frame - getattr(self, "cover_c", -999) >= 30:
+                            self.cover_c = self.frame
+                            return ["C"] + pad(dir_to(gx, gy))
+                        return pad(dir_to(gx, gy))
             if self.def111:
                 dplay = self.defplay111(P, me, owner, s)
                 if dplay is not None:

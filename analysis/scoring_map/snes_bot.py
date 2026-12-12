@@ -295,10 +295,17 @@ class _Score:
 
 class SnesBot(bot.Bot):
     def __init__(self, team=0, version=None, lane=True, ot_aim=True, careful=True, sdeke=True, patient=False, aim_hold=True,
-                 home=False, pass_hold=False, safe=False, keep=(), cutin=False, forehand=True, plays=False, nn=True, nn_cfg=None):       # forehand: SNES Bot 5; nn: SNES Bot 6 (2026-12-12)
+                 home=False, pass_hold=False, safe=False, keep=(), cutin=False, forehand=True, plays=False, nn=True, nn_cfg=None,
+                 gk=False, gk_cfg=None):       # forehand: SNES Bot 5; nn: SNES Bot 6 (2026-12-12)
         # SNES Bot 4 (2026-12-11, the user): the gated deke (SDEKE) and the aim held through the release (AIM_HOLD) on
         super().__init__(team, version or bot.DEFAULT_VERSION)
         self.held = {}                           # button -> frames held (>0) or released (<0)
+        # gk (2026-12-12): bot.py's GK112, the bot takes its own goalie against a carrier coming in (manual goalies:
+        # X takes him; B, the pass button, gives a skater back). gk_cfg "depth:10+out:100" (snes_bot_vs's options)
+        self.gk112 = bool(gk)
+        if isinstance(gk_cfg, str):
+            gk_cfg = {k: (v == "1" if k == "alone" else float(v)) for k, v in (p.split(":") for p in gk_cfg.split("+"))}
+        self.gk_cfg = dict(bot.GK112, take="X", leave="B", **(gk_cfg or {}))
         self.lane = lane
         self.sdeke_on = sdeke
         self.cutin_on = cutin

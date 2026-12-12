@@ -13521,3 +13521,12 @@ The user: defence next, by imitation as the scoring was.
   0.90 against; 110 6.90, 1.00 (no harm; the computer's attack is too weak to show the gain). With the Goalie option
   on Auto (goaliemode1 $D05A = 1) B never hands the goalie over: after 40 frames of B the bot leaves it for 3,600
   frames ("gk none"). On the page 110 stays in the Bot menu.
+- **The skater's place against the one-timer** (16 games, 470 entries, the base now 112: 14.1% of entries a goal
+  against; by the shot that scored: a wrist shot 106, a one-timer 87, a carry-in followed 28, the EA follow-up 20, the
+  deke 16 of 266): the receiver in front covered in the pass lane with one of ours on the carrier (bot.COVER113,
+  trial 113) -0.2 +- 0.3 goals a hundred entries; covered always +0.2 +- 0.4; version 91's slot hold +0.5 +- 0.4;
+  with 97's way back -0.4 +- 0.7. On the 226 entries where the base faced a one-timer: -0.3, +0.6, +1.3 +- 0.6, 0.0.
+  Nothing: where the bot's one skater stands barely moves the result; the goalie did.
+- **The SNES bot** has the same option (snes_bot `gk`: X takes the goalie, B gives a skater back; snes_bot_vs.py
+  NHL94_SNES_MANUAL=1 sets manual goalies, its games were on the game's Automatic). A game traced: the goalie taken at
+  each of 8 calls, handed back after 36-117 frames.
