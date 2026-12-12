@@ -85,7 +85,7 @@ import math
 
 # the version bot_run.py, bot_live.py and the web page (play_bot/) play unless told otherwise (103 since 2026-12-10: 99 with the slapshot's aim in screen directions at the bottom net, SLAP103; 99 from 2026-12-09, 89 from 2026-12-07;
 # the history in bot_run.py's VERSION line)
-DEFAULT_VERSION = 109         # 2026-12-12 (the user): 108 leaving a clean breakaway to 92's deke (55 pairs against 108: +0.24 +- 0.27 goals a game)
+DEFAULT_VERSION = 110         # 2026-12-12 (the user: more variety in its play): 109 with people's EA Special (EA110); as strong as 109 against the computer
 SNES_VERSION = 99           # the SNES bot's base (snes_bot.py; 103's screen-direction aim not yet tested on the SNES)
 
 BASE, SZ = 0xB04A, 0x80
