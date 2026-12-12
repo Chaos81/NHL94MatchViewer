@@ -92,9 +92,9 @@
 const EJS_DATA = "https://cdn.emulatorjs.org/4.2.3/data/";             // pinned: the version the page was tested with
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const BOT_PY = "../analysis/scoring_map/bot.py";
-const GEN_PY = ["../analysis/scoring_map/gen_play_frames.json"];        // people's Genesis goals frame by frame (GENS Bot 105)
+const GEN_PY = ["../analysis/scoring_map/gen_play_frames.json", "../analysis/scoring_map/gen_ot_passes.json"];        // people's Genesis goals frame by frame (GENS Bot 105)
 const SNES_PY = ["../analysis/scoring_map/snes_view.py", "../analysis/scoring_map/snes_bot.py", "../analysis/scoring_map/snes_deke_templates.json", "../analysis/scoring_map/snes_play_frames.json"];
-const RECENT = [105, 103, 102, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 84, 80, 75, 72, 68];              // offered when bot.py has them
+const RECENT = [108, 105, 103, 102, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 84, 80, 75, 72, 68];              // offered when bot.py has them
 const STYLE = { 102: "floater" };                                      // other styles, about as strong as the default
 // the bot's buttons -> RetroPad indexes on controller 2 (Genesis Plus GX: Genesis A = Y, B = B, C = A)
 const PAD = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 1, B: 0, C: 8 };

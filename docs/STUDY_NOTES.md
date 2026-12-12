@@ -13376,3 +13376,8 @@ games()). The very strict NHL '95 pair are scratch copies (multiplier word $8997
 - Version 108 against 105, 71 pairs: -0.21 +- 0.26 goals a game (5.32 against 5.54), won 68, lost 73, tied 1. As Home
   its one-timer goals 1.55 a game against 0.96, its imitated goals 3.01 against 3.70: the same strength, people's mix
   nearer (103's one-timers 1.62). Not the default; the choice is the user's.
+- The user's two games against GENS Bot 105 on the page (2026-12-12, the user Boston, 5 on 5; the first easy on defence 2-8,
+  the second trying 6-2; analysis/bot_games_report.py): one-timers tried 1.5 a game by the bot, 6.5 by the user; the
+  bot's ordinary shots 0.388 xG each. The user: "I would like to see the bot try some more one-timers, though. Sensible
+  ones." So 108 is the default (DEFAULT_VERSION; the page loads gen_ot_passes.json; tests/webbot_check.mjs passes,
+  0.94 ms a decision). The bot has no play for a penalty shot against it (the user): open.
