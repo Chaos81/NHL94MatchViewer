@@ -778,8 +778,44 @@ def ot_passes(name):
 PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, "on": _os.environ.get("NHL94_PS") != "0"}
 
 
+# Trial version 111 (2026-12-12, the user: defence next, by imitation): 110 following people's defending frame by frame.
+# gen_defence_frames.json (analysis/gen_defence_library.py): spells with the other side's puck inside a person's blue
+# line that ended without a shot against, his own skater's place and presses each sample. With their carrier in our
+# zone and the bot's skater not the goalie: the nearest sample (the carrier's place and speed, the skater's place from
+# him and speed; both mirror images) within "start" begins a spell, followed sample by sample ("ahead" of the last, a
+# "stick" bonus) while within "drop"; its d-pad, and C / B when "c" / "b". Otherwise the bot's own defence.
+DEF111 = {"scale": (12.0, 12.0, 0.6, 0.6, 10.0, 10.0, 0.6, 0.6), "start": 2.2, "drop": 3.2, "stick": 0.5, "ahead": 4,
+          "cell": 24.0, "every": 3, "zone": 178, "c": True, "b": True, "file": "gen_defence_frames.json"}
+_DEF111 = None
+
+
+def def111_frames():
+    """(cells, spells): cells[(carrier out, across, skater from him out, across) // cell] = [(spell, sample, mirror)];
+    spells[k] = the samples."""
+    global _DEF111
+    if _DEF111 is None:
+        import json
+        from pathlib import Path
+        T = [t["fr"] for t in json.loads(Path(__file__).with_name(DEF111["file"]).read_text())]
+        cells, c = {}, DEF111["cell"]
+        for k, fr in enumerate(T):
+            for i in range(0, len(fr), DEF111["every"]):
+                r = fr[i]
+                if r[13]:
+                    continue
+                for mr in (1, -1):
+                    cells.setdefault((int(r[0] // c), int(mr * r[1] // c), int((r[4] - r[0]) // c), int(mr * (r[5] - r[1]) // c)), []).append((k, i, mr))
+        _DEF111 = (cells, T)
+    return _DEF111
+
+
 class Bot:
     def __init__(self, team=0, version=32):
+        self.def111 = version == 111                # trial 111: 110 following people's defending (DEF111)
+        self.def_cfg = dict(DEF111)
+        self.dn = None
+        if version == 111:
+            version = 110
         self.nn105 = version == 105                 # 105: 103 following people's goals frame by frame (NN105)
         self.nn105_cfg = dict(NN105)
         self.nn_at = (-1, -1)
@@ -1171,6 +1207,56 @@ class Bot:
         side, din, c = t["fr"][i][6:9]
         dx, dy = s * hm * side, s * din
         return (["C"] if c else []) + (pad(dir_to(dx, dy)) if dx or dy else [])
+
+    def defplay111(self, P, me, owner, s):
+        """People's defending followed frame by frame (DEF111): the buttons, or None for the bot's own defence."""
+        D, m, c = self.def_cfg, P[me], P[owner]
+        co = NET_Y + s * c["y"]
+        if co > D["zone"] or m["pos"] in (0, 0xFF):
+            self.dn = None
+            return None
+        x = (co, s * c["x"], s * c["vx"], s * c["vy"], NET_Y + s * m["y"] - co, s * (m["x"] - c["x"]), s * m["vx"], s * m["vy"])
+        sc = D["scale"]
+        cells, T = def111_frames()
+
+        def dist(k, i, mr):
+            r = T[k][i]
+            return (((r[0] - x[0]) / sc[0]) ** 2 + ((mr * r[1] - x[1]) / sc[1]) ** 2 + ((mr * r[2] - x[2]) / sc[2]) ** 2
+                    + ((r[3] - x[3]) / sc[3]) ** 2 + ((r[4] - r[0] - x[4]) / sc[4]) ** 2 + ((mr * (r[5] - r[1]) - x[5]) / sc[5]) ** 2
+                    + ((mr * r[6] - x[6]) / sc[6]) ** 2 + ((r[7] - x[7]) / sc[7]) ** 2) ** 0.5
+        best = None
+        if self.dn and self.frame - self.dn[3] <= 2:
+            k, i, mr = self.dn[:3]
+            for j in range(i + 1, min(len(T[k]), i + 1 + D["ahead"])):
+                if T[k][j][13]:
+                    break
+                d = dist(k, j, mr)
+                if d <= D["drop"] and (best is None or d < best[0]):
+                    best = (d, k, j, mr)
+            if best is None:
+                self.note("def drop", out=round(co), n=self.dn[4])
+        n = self.dn[4] + 1 if best else 0
+        if best is None:
+            cl = D["cell"]
+            key = (int(x[0] // cl), int(x[1] // cl), int(x[4] // cl), int(x[5] // cl))
+            lim = D["start"]
+            for a in (-1, 0, 1):
+                for b in (-1, 0, 1):
+                    for e_ in (-1, 0, 1):
+                        for f_ in (-1, 0, 1):
+                            for k, i, mr in cells.get((key[0] + a, key[1] + b, key[2] + e_, key[3] + f_), ()):
+                                d = dist(k, i, mr)
+                                if d < lim:
+                                    lim, best = d, (d, k, i, mr)
+            if best is None:
+                self.dn = None
+                return None
+            self.note("def start", out=round(co), d=round(best[0], 2))
+        d, k, i, mr = best
+        self.dn = (k, i, mr, self.frame, n)
+        r = T[k][i]
+        dx, dy = s * mr * r[8], s * r[9]
+        return (["C"] if r[10] and D["c"] else []) + (["B"] if r[11] and D["b"] else []) + (pad(dir_to(dx, dy)) if dx or dy else [])
 
     def eaplay110(self, P, me, s, g):
         """People's EA Special approach followed frame by frame (EA110): the d-pad, or None for the rest of the play.
@@ -2509,6 +2595,10 @@ class Bot:
             c = P[owner]
             if owner in self.mine:                  # a teammate the computer runs has it: get open ahead
                 return pad(dir_to(0, s))
+            if self.def111:
+                dplay = self.defplay111(P, me, owner, s)
+                if dplay is not None:
+                    return dplay
             # his goal side: a spot between the carrier and our net, a little toward the net
             dx, dy = 0 - c["x"], own_net_y - c["y"]
             L = math.hypot(dx, dy) or 1

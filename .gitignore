@@ -22,3 +22,4 @@ sounds/
 # user-specific launcher (names the live broadcast bucket)
 NHL94 Helper - Live.bat
 reports/
+analysis/scoring_map/gen_defence_frames.json

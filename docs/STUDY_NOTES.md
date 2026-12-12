@@ -13477,3 +13477,26 @@ The user: improve the EA Special. Each moment played out by versions of it too (
 - So the chase isn't what loses the puck (skating to the spot early changes nothing): the computer's skaters are
   simply nearer. The gate makes the tries more sensible without changing the goals. EA110 now has "press_spot" 45;
   "pre" stays off. Against the computer the EA Special is worth the bot's own play, no more; 110 stays a trial.
+
+### Defence by imitation, the first try (2026-12-12; `analysis/gen_defence_library.py`, `gen_def_rollout.py`, bot.py trial 111)
+
+The user: defence next, by imitation as the scoring was.
+
+- **The library**: 58 people's games with presses, 3,922 spells with the other side's puck inside a person's blue line
+  (405,344 samples, his own skater's place and presses each sample); 57% ended with no shot against, 30% a shot, 12% a
+  goal (xG against 0.127 a spell).
+- **What it shows**: the d-pad is hard to read from the carrier and the skater alone. Held 82% of samples; within 50
+  degrees of the carrier 44%, of a spot goal side of him 40%, of the slot 33%. The nearest sample from other games
+  (8 measures, median distance 2.0) has the same d-pad 20% of the time (the commonest direction alone: 18%). Spells
+  that ended well and badly are alike: 58 from the carrier in both, goal side 50% / 51%, in the slot 25% / 25%, C down
+  7.2% / 6.9%; only B differs, 10.0% of samples against 15.1%.
+- **The trial** (bot.DEF111, version 111 = 110 + it): their carrier in our zone, the nearest sample of a spell that
+  ended with no shot begins it, followed sample by sample; else the bot's own defence.
+- **Played out** (`gen_def_rollout.py`: GENS Bot 110 against itself, each carry over Home's blue line kept in memory
+  and played 300 frames on 4 seeds by each version; 16 games, 471 moments): the bot's own defence, a goal against in
+  18.0% of entries, their shots 1.31, the puck won 79%; imitation 17.8%, net +0.1 +- 1.1 goals a hundred entries:
+  the same. Without its B -1.1 +- 1.1, d-pad only -2.0 +- 1.1. With 3 or more of Home's men back the base gives up
+  22.3%, with 0-2 back 9.2% (a rush against a settled attack).
+- So plain imitation on these measures neither helps nor harms: as the library said, they don't hold what people
+  steer by. The tool is the gain: 18% of entries end in a goal against the bot's own attack, so a change shows in an
+  hour. The library file (12 MB) stays out of the repo; `gen_defence_library.py --frames=` makes it.
