@@ -13500,3 +13500,8 @@ The user: defence next, by imitation as the scoring was.
 - So plain imitation on these measures neither helps nor harms: as the library said, they don't hold what people
   steer by. The tool is the gain: 18% of entries end in a goal against the bot's own attack, so a change shows in an
   hour. The library file (12 MB) stays out of the repo; `gen_defence_library.py --frames=` makes it.
+- **Where the goals against come from** (24 more games, the bot's own defence only: 695 entries, 2,780 play-outs,
+  514 goals against, 18.5% of entries): by the shot that scored, the breakaway deke 172 (of 399 deke shots: 43%), a
+  one-timer 122 (of 670: 18%), a carry-in followed from people's goals 104 (of 643: 16%), a plain wrist shot 98 (of
+  744: 13%), the EA Special's follow-up 10 (of 23). 0-2 of Home's men back at the entry 8.4% a goal against, 3 or more
+  24.3%. Home's own skater was the goalie at 8 of the 514. (Auto goalies: the start state's setting.)
