@@ -27,6 +27,9 @@
   input[type=file] { display: none; }
   #gamewrap { width: 100%; max-width: 960px; aspect-ratio: 4 / 3; background: #000; border-radius: 6px; overflow: hidden; display: none; }
   #game { width: 100%; height: 100%; }
+  /* full screen: the game alone, as large as fits at 4:3, black round it */
+  #gamewrap:fullscreen { max-width: none; width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; display: flex !important; align-items: center; justify-content: center; }
+  #gamewrap:fullscreen #game { width: min(100vw, 133.333vh); height: min(100vh, 75vw); }
   #status { margin: 10px 0; padding: 8px 12px; background: #1a1f25; border-left: 3px solid #4a90d9; border-radius: 4px;
             font-variant-numeric: tabular-nums; }
   #status.err { border-left-color: #d9534f; }
@@ -56,6 +59,7 @@
     <button id="controls" disabled title="Rebind keys and gamepad buttons (the emulator remembers them in this browser)">Controls…</button>
     <button id="resetkeys" disabled title="Back to this page's layout below">Reset controls</button>
     <button id="resetgame" disabled title="Restart the game, as the console's Reset button does (to change teams or the setup)">Reset game</button>
+    <button id="fullscreen" disabled title="The game on the whole screen (Esc, or a double-click on the game, leaves it)">Full screen</button>
     <span class="muted" id="setupnote"></span>
   </div>
 
@@ -526,7 +530,7 @@ function tick() {
 
 async function onGameStart() {
   Mod = EJS_emulator.gameManager.Module;
-  for (const id of ["controls", "resetkeys", "resetgame"]) $(id).disabled = false;
+  for (const id of ["controls", "resetkeys", "resetgame", "fullscreen"]) $(id).disabled = false;
   say("Finding the game in the emulator's memory…");
   for (let tries = 0; ram === null && tries < 60; tries++) {
     ram = system.findRam();
@@ -602,6 +606,16 @@ $("controls").onclick = openControls;
 $("resetkeys").onclick = resetControls;
 // Reset game (2026-12-09, the user): the emulator core's reset, as the console's Reset button; the bot lets go of
 // everything and starts fresh, and the game's memory is looked up again
+// Full screen: the game's box alone (the bot goes on reading and pressing as before); the button, or a double-click on
+// the game, toggles it; Esc leaves it (the browser's own)
+function toggleFullscreen() {
+  const w = $("gamewrap");
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (w.requestFullscreen) w.requestFullscreen({ navigationUI: "hide" }).catch(e => say("Full screen isn't available here: " + e.message, true));
+  else say("This browser has no full screen for a page.", true);
+}
+$("fullscreen").onclick = e => { toggleFullscreen(); e.target.blur(); };      // (blur: Space / Enter must not press the button again in play)
+$("gamewrap").addEventListener("dblclick", toggleFullscreen);
 $("resetgame").onclick = () => {
   if (!EJS_emulator?.gameManager) return;
   // ask whenever a game has been played since the last reset (paused or between periods too)

@@ -738,12 +738,15 @@ class Bot:
         if version == 108:
             self.nn105 = True
         self.ps = False
+        self.bk109 = version == 109                 # 109: 108 leaving a clean breakaway to 92's deke (ALONE92)
+        if version == 109:
+            self.nn105 = self.otp_on = True
         self.pass106 = version == 106               # 106: 105 keeping 103's one-timer passes (the pass first, PASS106)
         self.nn105 = self.nn105 or self.pass106
         if version == 107:                          # 107: 105 begun and kept nearer their skaters (SNES Bot 6's room 15, abort 11)
             self.nn105 = True
             self.nn105_cfg.update(room=15, abort=11)
-        if version in (105, 106, 107, 108):
+        if version in (105, 106, 107, 108, 109):
             version = 103
         self.rng = __import__("random").Random(7919 * team + (51 if version in (52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104) else version))   # version 40's draws
         self.v52 = version == 52
@@ -1106,11 +1109,19 @@ class Bot:
 
     def offence(self, P, me, s, g):
         m = P[me]
-        if self.otp_on and not self.ps:
+        # 109 (2026-12-12): alone against the goalie the imitation scored 0 of 31 penalty shots and 92's deke 13 of 32
+        # (gen_bot_penshot_test.py), and 103's deke goals fell from 1.62 a game to 0.04 under 105. In on goal alone
+        # (ALONE92) the imitation and the pass stand aside as at a penalty shot
+        aside = self.ps or (self.bk109 and self.phase != "nnp"
+                            and (getattr(self, "bk92", False) or self.alone92(P, me, s, s * P[me]["x"], s * P[me]["y"])))
+        if aside and self.phase == "nn":
+            self.note("nn aside", out=round(NET_Y - s * P[me]["y"]))
+            self.phase, self.t = "carry", 0
+        if self.otp_on and not aside:
             out = self.otpass(P, me, s, g)
             if out is not None:
                 return out
-        if self.nn105 and self.pass106 and self.phase != "nnp" and not self.ps:
+        if self.nn105 and self.pass106 and self.phase != "nnp" and not aside:
             # 106 (2026-12-12): 105 passed for a one-timer half as often as 103 (5.7 against 10.2 a game; one-timer
             # goals 1.03 against 1.62), the imitation taking the carry first. Here 103's own play is tried on a copy:
             # where it would start a one-timer pass this frame, it is what the bot does
@@ -1125,7 +1136,7 @@ class Bot:
                 self.__dict__.update(probe.__dict__)
                 self.log, self.nn105 = log, True
                 return out
-        if self.nn105 and not self.ps:
+        if self.nn105 and not aside:
             out = self.nnplay105(P, me, s, g)
             if out is not None:
                 return out
