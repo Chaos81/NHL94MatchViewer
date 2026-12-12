@@ -13373,3 +13373,6 @@ games()). The very strict NHL '95 pair are scratch copies (multiplier word $8997
 - bot.py version 108 (on trial): 105 passing to a teammate measured as the receiver when the 12 passes most like it
   scored 0.34 or more and lie within 3.3 on average (OTPASS). Two games against the computer: 23 and 26 such passes,
   8 and 13 one-timers struck, the imitated shots 12 and 13 a game (105's first game 24). Not yet in paired games.
+- Version 108 against 105, 71 pairs: -0.21 +- 0.26 goals a game (5.32 against 5.54), won 68, lost 73, tied 1. As Home
+  its one-timer goals 1.55 a game against 0.96, its imitated goals 3.01 against 3.70: the same strength, people's mix
+  nearer (103's one-timers 1.62). Not the default; the choice is the user's.
