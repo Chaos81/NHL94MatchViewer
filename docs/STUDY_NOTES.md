@@ -13356,3 +13356,20 @@ games()). The very strict NHL '95 pair are scratch copies (multiplier word $8997
   11, in paired games against 105.
 - Version 107 against 105, 80 pairs: +0.06 +- 0.25 goals a game (5.14 against 5.08), won 88, lost 69, tied 3: the nearer
   setting gives the Genesis bot nothing. 105 stays the default.
+
+### People's one-timer passes as a library (2026-12-12)
+
+- `analysis/onetimer_pass_library.py snes|genesis` -> snes_ot_passes.json / gen_ot_passes.json: every pass by a person
+  that became a one-timer on the computer's goalie, at the frame it left (passer and receiver out and across, the
+  goalie across, the nearest skater of theirs to the pass's line and to the receiver, goal or not; mirrored so the
+  receiver is at the passer's right). SNES: 492 passes in 80 games, 116 goals (23.6%); another 257 on a person's
+  goalie left out. Genesis: 298 in 58 games, 106 goals (35.6%); 206 left out.
+- Where they score, by the receiver's distance out: SNES 45-60 38%, 60-80 32%, 80-110 26%, past 110 15%; Genesis
+  45-60 50%, 60-80 51%, 80-110 42%, past 110 29%. By the pass's width: best 80-120 on the SNES (30%), 50-120 on the
+  Genesis (39-43%); the widest (120+) 15% and 25%. A skater of theirs near the pass's line or the receiver made no
+  difference in either.
+- The 12 passes most like a pass (each left out of its own count) tell a poor spot from the rest and little more:
+  their share under 0.20 scored 16% (SNES) / 20% (Genesis), above it 26-38% / 37-50%.
+- bot.py version 108 (on trial): 105 passing to a teammate measured as the receiver when the 12 passes most like it
+  scored 0.34 or more and lie within 3.3 on average (OTPASS). Two games against the computer: 23 and 26 such passes,
+  8 and 13 one-timers struck, the imitated shots 12 and 13 a game (105's first game 24). Not yet in paired games.

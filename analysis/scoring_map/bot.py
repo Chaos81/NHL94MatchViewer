@@ -695,17 +695,42 @@ def nn105_frames():
     return _NN105
 
 
+# The one-timer pass from people's (2026-12-12; 105 and SNES Bot 6 pass for a one-timer half as often as before, and
+# 103's own pass put first cost more imitated goals than it gave: version 106). gen_ot_passes.json / snes_ot_passes.json
+# (analysis/onetimer_pass_library.py): every pass by a person that became a one-timer on the computer's goalie, where
+# the passer and the receiver stood, the goalie, the nearest skater of theirs to the pass's line and to the receiver,
+# and whether it scored. With the puck in the attacking zone each teammate is measured as the receiver: the "k" passes
+# most like it (each measure over its "scale"), the share of them that scored; the pass goes to the best teammate when
+# that share is "rate" or more and the "k" lie within "near" on average (a pass people made from there). The bot's own
+# one-timer follows (phase "pass").
+OTPASS = {"k": 12, "scale": (15.0, 15.0, 15.0, 15.0, 6.0, 10.0, 12.0), "near": 3.3, "rate": 0.34, "cap": 40, "every": 2,
+          "file": "gen_ot_passes.json"}
+_OTP = {}
+
+
+def ot_passes(name):
+    if name not in _OTP:
+        import json
+        from pathlib import Path
+        _OTP[name] = [tuple(r) for r in json.loads(Path(__file__).with_name(name).read_text())]
+    return _OTP[name]
+
+
 class Bot:
     def __init__(self, team=0, version=32):
         self.nn105 = version == 105                 # 105: 103 following people's goals frame by frame (NN105)
         self.nn105_cfg = dict(NN105)
         self.nn_at = (-1, -1)
+        self.otp_on = version == 108                # 108: 105 with people's one-timer pass (OTPASS)
+        self.otp_cfg = dict(OTPASS)
+        if version == 108:
+            self.nn105 = True
         self.pass106 = version == 106               # 106: 105 keeping 103's one-timer passes (the pass first, PASS106)
         self.nn105 = self.nn105 or self.pass106
         if version == 107:                          # 107: 105 begun and kept nearer their skaters (SNES Bot 6's room 15, abort 11)
             self.nn105 = True
             self.nn105_cfg.update(room=15, abort=11)
-        if version in (105, 106, 107):
+        if version in (105, 106, 107, 108):
             version = 103
         self.rng = __import__("random").Random(7919 * team + (51 if version in (52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104) else version))   # version 40's draws
         self.v52 = version == 52
@@ -932,6 +957,42 @@ class Bot:
         if what == "pass start" and kw.get("ay", 0) > 89:
             self.zpass = getattr(self, "zpass", 0) + 1   # passes on this visit to the attacking zone (73)
 
+    def otpass(self, P, me, s, g):
+        """People's one-timer pass (OTPASS): B and the d-pad at the teammate, or None."""
+        D, m = self.otp_cfg, P[me]
+        if g is None or self.phase not in ("carry", "free", "shot", "nn") or s * m["y"] < 89 or self.frame % D["every"]:
+            return None
+        L, sc, cap, K = ot_passes(D["file"]), D["scale"], D["cap"], D["k"]
+        sk = [(P[k]["x"], P[k]["y"]) for k in self.theirs if k != g and P[k]["pos"] not in (0, 0xFF)]
+        best = None
+        for k in self.mine:
+            if k == me or P[k]["pos"] in (0, 0xFF):
+                continue
+            r = P[k]
+            if s * r["y"] < 89:
+                continue
+            mir = 1 if r["x"] >= m["x"] else -1
+            dx, dy = r["x"] - m["x"], r["y"] - m["y"]
+            L2 = dx * dx + dy * dy or 1
+            lane = cover = cap
+            for x, y in sk:
+                t = max(0.0, min(1.0, ((x - m["x"]) * dx + (y - m["y"]) * dy) / L2))
+                lane = min(lane, math.hypot(x - m["x"] - t * dx, y - m["y"] - t * dy))
+                cover = min(cover, math.hypot(x - r["x"], y - r["y"]))
+            q = (NET_Y - s * m["y"], mir * m["x"], NET_Y - s * r["y"], mir * r["x"], mir * P[g]["x"], lane, cover)
+            near = sorted((sum(((a[i] - q[i]) / sc[i]) ** 2 for i in range(7)), a[7]) for a in L)[:K]
+            dist = sum(d ** 0.5 for d, _ in near) / K
+            rate = sum(goal for _, goal in near) / K
+            if dist <= D["near"] and rate >= D["rate"] and (best is None or rate > best[0]):
+                best = (rate, dist, k)
+        if best is None:
+            return None
+        rate, dist, mate = best
+        self.mate, self.relief = mate, False
+        self.phase, self.t, self.passer = "pass", 0, me
+        self.note("pass start", ax=round(s * m["x"]), ay=round(s * m["y"]), onetimer=True, people_pass=True, rate=round(rate, 2), d=round(dist, 2))
+        return ["B"] + pad(dir_to(P[mate]["x"] - m["x"], P[mate]["y"] - m["y"]))
+
     def nnplay105(self, P, me, s, g):
         """People's goals followed frame by frame (NN105): the buttons, or None for the rest of the play."""
         D, m = self.nn105_cfg, P[me]
@@ -1007,6 +1068,10 @@ class Bot:
 
     def offence(self, P, me, s, g):
         m = P[me]
+        if self.otp_on:
+            out = self.otpass(P, me, s, g)
+            if out is not None:
+                return out
         if self.nn105 and self.pass106 and self.phase != "nnp":
             # 106 (2026-12-12): 105 passed for a one-timer half as often as 103 (5.7 against 10.2 a game; one-timer
             # goals 1.03 against 1.62), the imitation taking the carry first. Here 103's own play is tried on a copy:
