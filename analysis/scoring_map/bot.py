@@ -784,6 +784,12 @@ PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, 
 # zone and the bot's skater not the goalie: the nearest sample (the carrier's place and speed, the skater's place from
 # him and speed; both mirror images) within "start" begins a spell, followed sample by sample ("ahead" of the last, a
 # "stick" bonus) while within "drop"; its d-pad, and C / B when "c" / "b". Otherwise the bot's own defence.
+# Trial 112 (2026-12-12): the bot takes its goalie against a carrier in on him, as people with manual goalies do (the
+# bot's own deke scores on 43% of its shots at the computer's goalie: gen_def_rollout.py). Their carrier within "out"
+# of our net, within "mid" of the middle, coming in, and ("alone") none of our skaters within "near" of him or goal
+# side within "ahead": B held until the pad has the goalie (17 frames), then PENSHOT's line from the net's middle to
+# the puck, "depth" out. No threat any more: B tapped to go back to a skater.
+GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 60, "depth": 14.0, "tol": 2.5, "loose": 70}
 DEF111 = {"scale": (12.0, 12.0, 0.6, 0.6, 10.0, 10.0, 0.6, 0.6), "start": 2.2, "drop": 3.2, "stick": 0.5, "ahead": 4,
           "cell": 24.0, "every": 3, "zone": 178, "c": True, "b": True, "file": "gen_defence_frames.json"}
 _DEF111 = None
@@ -814,7 +820,9 @@ class Bot:
         self.def111 = version == 111                # trial 111: 110 following people's defending (DEF111)
         self.def_cfg = dict(DEF111)
         self.dn = None
-        if version == 111:
+        self.gk112 = version == 112                 # trial 112: 110 taking its goalie against a carrier in on him (GK112)
+        self.gk_cfg = dict(GK112)
+        if version in (111, 112):
             version = 110
         self.nn105 = version == 105                 # 105: 103 following people's goals frame by frame (NN105)
         self.nn105_cfg = dict(NN105)
@@ -946,6 +954,10 @@ class Bot:
             return []
         if self.ps and P[me]["pos"] == 0 and owner != me:
             return self.ps_goalie(P, me)
+        if self.gk112 and not self.ps:
+            gplay = self.goalie112(P, me, owner)
+            if gplay is not None:
+                return gplay
         # a one-timer struck: a teammate in a shooting swing he began without the puck, the puck hit away from him
         pk = P[PUCK]
         for k in self.mine:
@@ -1077,6 +1089,53 @@ class Bot:
             return bool(e.w(0xC2F2) & 0x0400)
         except (KeyError, AttributeError, IndexError):
             return False                            # (the Genesis keeps the off-ice players' positions: no telling from P)
+
+    def goalie112(self, P, me, owner):
+        """Trial 112: take the goalie against a carrier in on him; None: the rest of the play."""
+        G, m, pk = self.gk_cfg, P[me], P[PUCK]
+        gk = next((k for k in self.mine if P[k]["pos"] == 0), None)
+        if gk is None:
+            return None
+        ny = NET_Y if P[gk]["y"] > 0 else -NET_Y
+        sn = 1 if ny > 0 else -1                    # toward our net
+        threat = False
+        if owner in self.theirs:
+            c = P[owner]
+            out = abs(ny - c["y"])
+            if out <= G["out"] and abs(c["x"]) <= G["mid"] and sn * c["vy"] > G["in"]:
+                threat = True
+                if G["alone"]:
+                    for k in self.mine:
+                        if P[k]["pos"] in (0, 0xFF):
+                            continue
+                        d = math.hypot(P[k]["x"] - c["x"], P[k]["y"] - c["y"])
+                        if d < G["near"] or (sn * (P[k]["y"] - c["y"]) > 0 and d < G["ahead"]):
+                            threat = False
+                            break
+            if not threat and getattr(self, "gk_on", -999) == self.frame - 1 and out <= G["out"] + 20 and me == gk:
+                threat = True                       # once in goal, to the end of his chance
+        elif owner is None and me == gk and math.hypot(pk["x"], pk["y"] - ny) < G["loose"]:
+            threat = True                           # a loose puck by the net: stay
+        if me == gk:
+            if owner == me:
+                return None
+            if threat:
+                self.gk_on = self.frame
+                dx, dy = pk["x"], pk["y"] - ny
+                L = math.hypot(dx, dy) or 1
+                d = min(G["depth"], L / 2)
+                tx, ty = d * dx / L, ny + d * dy / L
+                if math.hypot(tx - m["x"], ty - m["y"]) <= G["tol"]:
+                    return []
+                return pad(dir_to(tx - m["x"], ty - m["y"]))
+            self.gk_b = not getattr(self, "gk_b", False)   # back to a skater: B tapped
+            return ["B"] if self.gk_b else []
+        if threat:
+            if self.frame - getattr(self, "gk_take", -999) > 120:
+                self.note("gk take", out=round(abs(ny - P[owner]["y"])))
+            self.gk_take = self.frame
+            return ["B"]
+        return None
 
     def ps_goalie(self, P, me):
         """The goalie at a penalty shot against us (PENSHOT): on the line from his net's middle to the puck."""

@@ -8,7 +8,7 @@ moment as BASE played it. States stay in memory; a line per moment goes to RUN/d
   python gen_def_rollout.py play RUN GAMES [FIRST]     (gentle mode; a second process: its own RUN and FIRST)
   python gen_def_rollout.py report RUN [RUN ...]
 
-NHL94_DEF_VARIANTS: names from VARIANTS, comma separated (default: all).
+NHL94_DEF_VARIANTS: names from VARIANTS, separated by ; (default: all).
 """
 import copy
 import json
@@ -27,12 +27,15 @@ WINDOW, SEEDS, COOL, LINE = 300, 4, 200, 178
 R = lambda k: 0xB04A + k * 0x80   # noqa: E731
 # a variant: the Home bot's settings changed from the moment on
 VARIANTS = {
+    "goalie, alone": {"gk112": True},                                   # the goalie taken against a carrier in alone (bot.GK112)
+    "goalie, any": {"gk112": True, "gk_cfg": {"alone": False}},        # against any carrier coming in up the middle
+    "goalie, alone, deep": {"gk112": True, "gk_cfg": {"depth": 6.0}},
     "imitate": {"def111": True},                                        # people's defending followed (bot.DEF111)
     "imitate, no B": {"def111": True, "def_cfg": {"b": False}},
     "imitate, d-pad only": {"def111": True, "def_cfg": {"b": False, "c": False}},
 }
 if os.environ.get("NHL94_DEF_VARIANTS"):
-    VARIANTS = {k: VARIANTS[k] for k in os.environ["NHL94_DEF_VARIANTS"].split(",") if k != "none"}
+    VARIANTS = {k: VARIANTS[k] for k in os.environ["NHL94_DEF_VARIANTS"].split(";") if k != "none"}
 
 
 def fork(b, **change):
@@ -78,7 +81,7 @@ def play_out(e, state, seed, home, away):
     last = next((x for x in reversed(away.log) if x["ev"] in ("shot", "strike")), None)
     by = (last.get("kind", "one-timer") if last else "none") if ga else None      # the shot that scored
     me = next((k for k in range(6) if e.b(R(k) + 0x62) & 8), None)
-    ev = Counter(x["ev"] for x in home.log if x["ev"].startswith("def ") or x["ev"] in ("slot hold", "rush back", "switch", "backcheck", "poke", "corner press"))
+    ev = Counter(x["ev"] for x in home.log if x["ev"].startswith("def ") or x["ev"] in ("gk take", "slot hold", "rush back", "switch", "backcheck", "poke", "corner press"))
     return dict(gf=gf, ga=ga, at=at, won=won, pen=e.w(STATS[0] + 6) - pen0,
                 by=by, goalie=me is not None and e.b(R(me) + 0x35) == 0,
                 shots=sum(1 for x in away.log if x["ev"] in ("shot", "strike")),
@@ -194,10 +197,12 @@ def report(runs):
                 S = [sum(r[v]["shots"] - r["base"]["shots"] for r in m["rows"]) / len(m["rows"]) for m in L]
                 ms = sum(S) / len(S)
                 ss = (sum((d - ms) ** 2 for d in S) / max(1, len(S) - 1) / len(S)) ** 0.5
-                foll = rate(L, v, lambda r: r["ev"].get("def start", 0))
+                foll = rate(L, v, lambda r: r["ev"].get("def start", 0) + r["ev"].get("gk take", 0))
                 txt += f"; net against the base {100 * mu:+.1f} +- {100 * se:.1f} goals, shots {ms:+.2f} +- {ss:.2f}; spells begun {foll:.1f}"
             print(txt)
     line("all", M)
+    D = [m for m in M if any(r["base"].get("kinds", {}).get("deke") for r in m["rows"])]
+    line("entries where the base faced a deke", D)
     line("Home's men back: 0-2", [m for m in M if m["back"] <= 2])
     line("Home's men back: 3+", [m for m in M if m["back"] >= 3])
     B = [r["base"] for m in M for r in m["rows"]]

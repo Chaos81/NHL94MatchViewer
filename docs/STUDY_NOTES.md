@@ -13505,3 +13505,15 @@ The user: defence next, by imitation as the scoring was.
   one-timer 122 (of 670: 18%), a carry-in followed from people's goals 104 (of 643: 16%), a plain wrist shot 98 (of
   744: 13%), the EA Special's follow-up 10 (of 23). 0-2 of Home's men back at the entry 8.4% a goal against, 3 or more
   24.3%. Home's own skater was the goalie at 8 of the 514. (Auto goalies: the start state's setting.)
+- **Correction**: those games were on manual goalies (bot_start.state, as the user plays); on that setting the
+  computer keeps the goalie until a pad takes him (B held 17 frames), and the bot never did.
+- **Trial 112, the bot takes its goalie** (bot.GK112: their carrier within 120 of our net, within 70 of the middle,
+  coming in: B held until the pad has the goalie, then on the line from the net's middle to the puck, 14 out; B tapped
+  to go back to a skater). Played out from 628 entries (20 games, 4 seeds): a goal against in 16.4% of entries as 110
+  plays; the goalie taken only against a carrier in alone 12.3% (+4.1 +- 0.9 a hundred entries); against any carrier
+  up the middle 9.6% (+6.7 +- 1.0); alone and 6 out instead of 14, 16.2% (+0.1 +- 0.9: the depth is the save). On
+  the 90 entries where 110 faced a deke: 37.8% against 7.8-8.9%. Their shots 1.28 an entry against 1.35 (the bot's
+  skater is out of the play while it is in goal).
+- **Whole games, 112 (any carrier) against 110**, 24 pairs with the sides swapped: 5.56 goals a game against 3.25,
+  +2.31 +- 0.41; won 37, lost 11. The attacker is the bot itself, its deke learned on the computer's goalie: against a
+  person it is untested.
