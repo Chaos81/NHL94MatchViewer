@@ -30,6 +30,7 @@
   /* full screen: the game alone, as large as fits at 4:3, black round it */
   #gamewrap:fullscreen { max-width: none; width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; display: flex !important; align-items: center; justify-content: center; }
   #gamewrap:fullscreen #game { width: min(100vw, 133.333vh); height: min(100vh, 75vw); }
+  #gamewrap.nocursor, #gamewrap.nocursor * { cursor: none !important; }   /* full screen, the mouse still for 3 s */
   #status { margin: 10px 0; padding: 8px 12px; background: #1a1f25; border-left: 3px solid #4a90d9; border-radius: 4px;
             font-variant-numeric: tabular-nums; }
   #status.err { border-left-color: #d9534f; }
@@ -657,6 +658,17 @@ function toggleFullscreen() {
 }
 $("fullscreen").onclick = e => { toggleFullscreen(); e.target.blur(); focusGame(); };      // (blur: Space / Enter must not press the button again in play)
 $("gamewrap").addEventListener("dblclick", toggleFullscreen);
+// In full screen the mouse pointer goes away once it has been still for 3 s and comes back when it moves (a
+// streamer, 2026-12-12)
+let cursorTimer = null;
+function cursorWake() {
+  const w = $("gamewrap");
+  w.classList.remove("nocursor");
+  clearTimeout(cursorTimer);
+  if (document.fullscreenElement === w) cursorTimer = setTimeout(() => w.classList.add("nocursor"), 3000);
+}
+for (const ev of ["mousemove", "mousedown"]) $("gamewrap").addEventListener(ev, cursorWake);
+document.addEventListener("fullscreenchange", cursorWake);
 $("resetgame").onclick = () => {
   if (!EJS_emulator?.gameManager) return;
   // ask whenever a game has been played since the last reset (paused or between periods too)

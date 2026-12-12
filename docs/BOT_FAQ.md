@@ -25,7 +25,7 @@ Choose your ROM. In the game's Game Setup, set Players to One - Home or One - Vi
 teams, and start the game. The bot takes the other team. (Two - Head to Head also works: you Home, the bot Away.)
 On the SNES, on the Player Select screen move your star (1) under your team and press START: the bot's star (2)
 goes under the other team. To change teams or the setup later, **Reset game** restarts the game, as the console's Reset button does.
-**Full screen** (or a double-click on the game) shows the game on the whole screen; Esc leaves it.
+**Full screen** (or a double-click on the game) shows the game on the whole screen (the mouse pointer hides after 3 seconds without moving); Esc leaves it.
 **Change ROM…** switches to another ROM, Genesis or SNES, at any time: the page restarts itself straight into it
 (the game in progress is lost; if the sound stays off after the switch, click the game once).
 
