@@ -13411,3 +13411,35 @@ moment and seed words.
   penshotlive $1E9D (SNES). With the SNES's Automatic goalies no pad is given the goalie.
 - People's penalty shots in the recordings: 21 on the SNES in 80 games (6 scored), the goalie's person moving him
   70-85% of the time, about half of them far out at the shooter; none found in the Genesis games.
+
+### GENS trial versions 109 and 110 (2026-12-12)
+
+- **109: 108 leaving a clean breakaway (ALONE92) to 92's deke.** From the penalty-shot test: alone against the goalie
+  the imitation scored 0 of 31, the deke 13 of 32. 55 pairs against 108 (NHL94_BOT_VS, sides swapped): +0.24 +- 0.27
+  goals a game (5.44 against 5.20; won 62, lost 46, tied 2); as Home its deke goals 1.87 a game (108: 0.02), imitated
+  goals 1.25 (2.85). Not settled; 108 stays the default.
+- **People's EA Specials** (`analysis/gen_ea_library.py` -> gen_ea_frames.json): 113 attempts by people on the
+  computer's goalie with their presses (practice games against the computer included, games against the bot not), 28
+  scored on the follow-up (25 by the shooter, 3 by a teammate), none straight in. One set-up throughout: released a
+  median 73 out and 78 to the off-wing side, on the diagonal at 1.9 a frame, C 3 frames with the d-pad across; the
+  shooter claims the rebound a median 30 frames later about 35 out and 18 to his side and shoots 15 frames after that
+  with the d-pad at his own side. The set-up doesn't separate goals from misses; **who is near the rebound does**: no
+  skater of theirs within 75 of that spot at the release, 19 goals of 40; one nearer, 9 of 73 (33 pucks cleared in
+  all). Version 8's line had scored 18% a try with an opponent first to 22 of 39 loose pucks.
+- **110: 108 with that** (EA110): the approach followed frame by frame as NN105 does, only with the computer in goal
+  and nobody of theirs within 75 of the rebound spot (60 while following); at a person's C press version 7's first
+  shot, chase and near-post shot. Two games against the computer: 3 first shots, 1 goal. Next: the same moments played
+  out both ways in memory (the EA Special against what 108 does there), then paired games. Not on the page's menu.
+
+### The bot page before a streamer's sessions (2026-12-12)
+
+The user: review everything, a streamer will play the bot a good deal. Found and fixed: the page's own files fetched
+once (the host reset about every other connection that morning: "Failed to fetch"), now four tries each, the
+emulator's loader three; the keyboard lost after a click on the page's buttons or the Bot menu (EmulatorJS listens on
+its own box only; Enter on a focused Reset game would have reset again), the focus now handed back; one error in the
+bot's step stopped it for good, now a fresh bot and on (30 frames running stops it; the status line counts them); a
+second overtime keeps period number 3 on the Genesis (gen_intreport_check.py playoff: gsp 3 twice), so its break is
+now treated as any other. Change ROM (the user): the emulator can't be taken down inside a running page, so the new
+ROM is saved and the page restarts itself into it (sessionStorage flag; Genesis or SNES by the file's name). Checked
+in headless Edge: both page checks, the focus after each button, a fetch failing twice, a ROM change and a system
+change.

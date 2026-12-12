@@ -52,7 +52,7 @@
      backchecking). Everything runs in this page: your ROM is read from your computer and never uploaded.</p>
 
   <div id="setup">
-    <label class="file" for="romfile">Choose your NHL '94 ROM…</label>
+    <label class="file" for="romfile" id="romlabel" title="The Genesis game (.bin, .md, .gen) or the SNES game (.sfc, .smc)">Choose your NHL '94 ROM…</label>
     <input type="file" id="romfile" accept=".bin,.md,.gen,.smd,.sfc,.smc">
     <button id="lastrom" hidden></button>
     <label>Bot <select id="version"></select></label>
@@ -71,15 +71,17 @@
   <h2 style="font-size:17px;margin:18px 0 4px">How to play</h2>
   <ol>
     <li>Choose your NHL '94 ROM: the Genesis game (.bin, .md, .gen) or the SNES game (.sfc, .smc). League ROMs with the
-        same layout work too (on the SNES: the original's 1 MB layout and the 2 MB SA-1 builds). The page remembers it for next time.</li>
+        same layout work too (on the SNES: the original's 1 MB layout and the 2 MB SA-1 builds). The page remembers it for next time.
+        <b>Change ROM…</b> switches to another ROM, Genesis or SNES, at any time (the page restarts itself with it).</li>
     <li>In the game's Game Setup, set <b>Players</b> to <b>One - Home</b> or <b>One - Visitor</b> to choose your side (you are
         controller 1), pick the two teams and start the game: the bot takes controller 2 on the other team. (Two - Head to
         Head works too: you Home, the bot the visitors.) <b>SNES:</b> on the Player Select screen move your star (1) under
         your team and press START: the bot's star (2) goes under the other team.</li>
     <li>Keyboard: arrows to skate, <b>A / S / D</b> = Genesis A / B / C, <b>Enter</b> = Start. Gamepad (Xbox layout): d-pad,
         <b>X / A / B</b> = Genesis A / B / C, Start. SNES: <b>S</b> = B (pass), <b>D</b> = A (shoot), <b>A</b> = Y, <b>W</b> = X,
-        <b>Q / E</b> = L / R; gamepad A / B / X / Y in the SNES's places (bottom B, right A, left Y, top X), the shoulders L / R. <b>Controls…</b> rebinds any of them (kept in this browser); the bar under the
-        game has full screen.</li>
+        <b>Q / E</b> = L / R; gamepad A / B / X / Y in the SNES's places (bottom B, right A, left Y, top X), the shoulders L / R. <b>Controls…</b> rebinds any of them (kept in this browser).
+        <b>Full screen</b> (or a double-click on the game) fills the screen with the game; Esc leaves it. If the keys stop
+        answering, click the game once: the keyboard goes to whatever was clicked last.</li>
     <li>The bot takes over controller 2 whenever play is running; it lets go in menus, the pause menu, replays and between periods.</li>
   </ol>
   <footer class="muted">
@@ -120,7 +122,12 @@ function db() {
   });
 }
 async function saveRom(name, buf) {
-  try { const d = await db(); d.transaction("rom", "readwrite").objectStore("rom").put({ name, buf }, "last"); } catch (e) {}
+  try {                                         // (waits until it is written: Change ROM restarts the page right after)
+    const d = await db(), tx = d.transaction("rom", "readwrite");
+    tx.objectStore("rom").put({ name, buf }, "last");
+    await new Promise((ok, bad) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => bad(tx.error); });
+    return true;
+  } catch (e) { return false; }
 }
 async function lastRom() {
   try {
@@ -131,8 +138,22 @@ async function lastRom() {
 
 // ---------- the bot (Pyodide) ----------
 let botText = null, pyStep = null, pyReset = null, pyStepSnes = null, pyResetSnes = null, defaultVersion = 99;
-const botTextP = fetch(BOT_PY, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error("bot.py: " + r.status); return r.text(); })
-  .then(t => { botText = t; return t; });
+// The page's own files, each tried up to four times: the host now and then resets a connection ("TypeError: Failed to
+// fetch", the user 2026-12-12: about every other request for a while), and one lost file left the page without a bot
+async function fetchText(url) {
+  const name = url.split("/").pop();
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { cache: "no-cache" });
+      if (r.ok) return await r.text();
+      if (r.status < 500 || i === 3) throw Object.assign(new Error(name + ": " + r.status), { final: true });
+    } catch (e) {
+      if (e.final || i === 3) throw new Error(`${name} didn't load (${e.message}): check the connection and reload the page`);
+    }
+    await new Promise(r => setTimeout(r, 800 * (i + 1)));
+  }
+}
+const botTextP = fetchText(BOT_PY).then(t => { botText = t; return t; });
 
 async function fillVersions() {
   const t = await botTextP;
@@ -163,16 +184,17 @@ async function snesVersions() {
 }
 const botName = v => system === SNES ? SNES_BOT : "GENS Bot " + v;
 fillVersions().catch(e => say("Couldn't load the bot: " + e.message, true));
+// The emulator takes the keyboard only while its own box has the focus (EmulatorJS listens there): a click on one of
+// this page's buttons or the Bot menu took it away, and the keys did nothing until the game was clicked. Give it back.
+function focusGame() { try { window.EJS_emulator?.elements?.parent?.focus(); } catch (e) {} }
 
 async function loadBot() {
   const pyodide = await loadPyodide({ indexURL: PYODIDE });
-  const glue = await fetch("webbot.py", { cache: "no-cache" }).then(r => r.text());
+  const glue = await fetchText("webbot.py");
   pyodide.FS.writeFile("/home/pyodide/bot.py", await botTextP);
   pyodide.FS.writeFile("/home/pyodide/webbot.py", glue);
   for (const f of system === SNES ? SNES_PY : GEN_PY) {
-    const r = await fetch(f, { cache: "no-cache" });
-    if (!r.ok) throw new Error(f.split("/").pop() + ": " + r.status);
-    pyodide.FS.writeFile("/home/pyodide/" + f.split("/").pop(), await r.text());
+    pyodide.FS.writeFile("/home/pyodide/" + f.split("/").pop(), await fetchText(f));
   }
   pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide'); import webbot");
   const wb = pyodide.pyimport("webbot");
@@ -220,6 +242,7 @@ function inPlay() {
   if (period !== periodRun.period) Object.assign(periodRun, { period, clock, ran: false });
   else if (clock !== periodRun.clock) {                               // counting down (the break sets it 0 -> full)
     if (clock < periodRun.clock && periodRun.clock !== 0) periodRun.ran = true;
+    else if (clock > periodRun.clock + 30) periodRun.ran = false;     // a second overtime keeps the period number (3): its break as any other
     periodRun.clock = clock;
   }
   if (rb(0xFFF7) !== 0 || clock === 0 || period >= 4) return false;   // menus, pause, replays; the clock at 0 between periods
@@ -383,6 +406,7 @@ function inPlaySnes() {
   if (period !== run.period) Object.assign(run, { period, clock, ran: false });
   else if (clock !== run.clock) {
     if (clock < run.clock && run.clock !== 0) run.ran = true;
+    else if (clock > run.clock + 30) run.ran = false;                 // (a later overtime under the same period number)
     run.clock = clock;
   }
   if (sf & 0x0801 || clock === 0 || period >= 4) return false;
@@ -476,7 +500,7 @@ function press(buttons) {
   stats.held = [...held].join(" ");
 }
 
-let lastFrame = null, lastShown = 0, waiting = "", sawPlay = false, lastPeriod = null, statsLive = false;
+let lastFrame = null, lastShown = 0, waiting = "", sawPlay = false, lastPeriod = null, statsLive = false, botErrRun = 0;
 function tick() {
   if (!pyStep || ram === null) return;
   // let go of everything as soon as play stops, whether or not the frame counter moves: it stands still in the
@@ -512,8 +536,16 @@ function tick() {
   } else {
     const t0 = performance.now();
     let out;
-    try { out = system.step(team, version); }
-    catch (e) { stats.error = String(e); press([]); say("The bot stopped with an error: " + e, true); pyStep = null; return; }
+    try { out = system.step(team, version); botErrRun = 0; }
+    catch (e) {
+      // one bad frame must not end the bot for the rest of a game: let go, start a fresh bot, go on; only an error on
+      // 30 frames running stops it
+      stats.error = String(e); stats.errors = (stats.errors || 0) + 1; press([]);
+      console.error("bot error", e);
+      try { system.reset(); } catch (e2) {}
+      if (++botErrRun >= 30) { say("The bot stopped after repeated errors (reload the page to start it again): " + e, true); pyStep = null; }
+      return;
+    }
     const ms = performance.now() - t0;
     stats.steps++; stats.stepMs += ms;
     stats.buttons = out;
@@ -524,7 +556,7 @@ function tick() {
   if (note !== waiting || now - lastShown > 1000) {
     waiting = note; lastShown = now;
     const avg = stats.steps ? (stats.stepMs / stats.steps).toFixed(2) : "-";
-    say(`${botName(version)}: ${note}. (${avg} ms a decision; ${stats.missed} frames missed of ${stats.frames + stats.missed})`);
+    say(`${botName(version)}: ${note}. (${avg} ms a decision; ${stats.missed} frames missed of ${stats.frames + stats.missed}${stats.errors ? "; " + stats.errors + " bot errors, restarted" : ""})`);
   }
 }
 
@@ -565,12 +597,15 @@ function resetControls() {
 }
 
 // ---------- starting ----------
-let botReady = null;
+let botReady = null, started = false;
 function start(name, buf) {
   system = /\.(sfc|smc|fig|swc)$/i.test(name) ? SNES : GEN;
   if (system === SNES) snesVersions();
-  $("setup").querySelectorAll("#lastrom, label.file, input").forEach(e => e.disabled = true);
-  $("romfile").disabled = true;
+  // the ROM button stays, as Change ROM (2026-12-12, the user: change the ROM or the system without reloading by hand)
+  started = true;
+  $("lastrom").hidden = true;
+  $("romlabel").textContent = "Change ROM…";
+  $("romlabel").title = "Another ROM, Genesis or SNES: the page restarts itself with it (the game in progress is lost)";
   $("gamewrap").style.display = "block";
   say("Loading the emulator and the bot (about 15 MB the first time)…");
   const script = src => new Promise((ok, bad) => {
@@ -597,13 +632,18 @@ function start(name, buf) {
   window.EJS_startOnLoaded = true;
   window.EJS_defaultControls = system.controls();
   window.EJS_onGameStart = onGameStart;
-  const s = document.createElement("script");
-  s.src = EJS_DATA + "loader.js";
-  document.body.appendChild(s);
+  const loader = i => {                         // three tries, as Pyodide's
+    const s = document.createElement("script");
+    s.src = EJS_DATA + "loader.js" + (i ? "?retry=" + i : "");
+    s.onerror = () => { s.remove(); if (i < 2) setTimeout(() => loader(i + 1), 2000); else say("The emulator didn't load: check the connection and reload the page.", true); };
+    document.body.appendChild(s);
+  };
+  loader(0);
 }
 
 $("controls").onclick = openControls;
-$("resetkeys").onclick = resetControls;
+$("resetkeys").onclick = () => { resetControls(); focusGame(); };
+$("version").addEventListener("change", () => { $("version").blur(); focusGame(); });   // (the arrow keys would change the bot in play)
 // Reset game (2026-12-09, the user): the emulator core's reset, as the console's Reset button; the bot lets go of
 // everything and starts fresh, and the game's memory is looked up again
 // Full screen: the game's box alone (the bot goes on reading and pressing as before); the button, or a double-click on
@@ -614,7 +654,7 @@ function toggleFullscreen() {
   else if (w.requestFullscreen) w.requestFullscreen({ navigationUI: "hide" }).catch(e => say("Full screen isn't available here: " + e.message, true));
   else say("This browser has no full screen for a page.", true);
 }
-$("fullscreen").onclick = e => { toggleFullscreen(); e.target.blur(); };      // (blur: Space / Enter must not press the button again in play)
+$("fullscreen").onclick = e => { toggleFullscreen(); e.target.blur(); focusGame(); };      // (blur: Space / Enter must not press the button again in play)
 $("gamewrap").addEventListener("dblclick", toggleFullscreen);
 $("resetgame").onclick = () => {
   if (!EJS_emulator?.gameManager) return;
@@ -627,22 +667,36 @@ $("resetgame").onclick = () => {
   EJS_emulator.gameManager.restart();
   setTimeout(() => { const r = system.findRam(); if (r !== null) { ram = r; stats.ram = r; } }, 1000);
   say("Game reset: back to the title screen.");
+  $("resetgame").blur(); focusGame();           // (Enter is Start: it must not press this button again)
 };
 $("romfile").addEventListener("change", async e => {
   const f = e.target.files[0];
   if (!f) return;
   const buf = await f.arrayBuffer();
+  if (started) {
+    // Change ROM: an emulator can't be taken down and started again inside a running page (its core, sound and the
+    // frame hook stay), so the new ROM is saved and the page restarts itself straight into it
+    if (sawPlay && !confirm("Change the ROM? The game in progress will be lost.")) { e.target.value = ""; return; }
+    if (!await saveRom(f.name, buf)) { say("Couldn't keep the new ROM in this browser (private window, or storage full?): reload the page and choose it there.", true); return; }
+    try { sessionStorage.setItem("nhl94bot.autostart", "1"); } catch (e2) {}
+    say("Changing the ROM…");
+    location.reload();
+    return;
+  }
   await saveRom(f.name, buf);
   start(f.name, buf);
 });
+const testRom = new URLSearchParams(location.search).get("rom");
 lastRom().then(r => {
   if (!r) return;
+  let auto = false;                             // after Change ROM: straight into the new one
+  try { auto = sessionStorage.getItem("nhl94bot.autostart") === "1"; sessionStorage.removeItem("nhl94bot.autostart"); } catch (e) {}
+  if (auto && !testRom) { start(r.name, r.buf); return; }
   const b = $("lastrom");
   b.textContent = "Play with " + r.name; b.hidden = false;
   b.onclick = () => start(r.name, r.buf);
 });
 // a local test only (tests/webbot_check.mjs): ?rom=<path on this server>, never on a public site
-const testRom = new URLSearchParams(location.search).get("rom");
 if (testRom && /^(localhost|127\.0\.0\.1)$/.test(location.hostname))
   fetch(testRom).then(r => r.arrayBuffer()).then(buf => start("test" + (testRom.match(/\.\w+$/)?.[0] || ".bin"), buf));
 </script>

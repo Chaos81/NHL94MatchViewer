@@ -9,7 +9,7 @@ NHL '94 in your browser, Sega Genesis or SNES, with a scripted bot playing the o
 Away; the bot is controller 2 on the other team.
 
 **What do I need?**
-Your own copy of the NHL '94 ROM (Genesis, or SNES: a .sfc or .smc file), and a computer with a keyboard or a gamepad. It's tested in Edge, and any current
+Your own copy of the NHL '94 ROM (Genesis, or SNES: a .sfc or .smc file), and a computer with a keyboard or a gamepad. It's tested in Edge and Chrome, and any current
 desktop browser should work. League ROMs with the same layout as the original work too (on the SNES the original's 1 MB layout and the 2 MB SA-1
 builds; on SA-1 builds the bot plays, but it was tuned on the original game).
 
@@ -26,6 +26,28 @@ teams, and start the game. The bot takes the other team. (Two - Head to Head als
 On the SNES, on the Player Select screen move your star (1) under your team and press START: the bot's star (2)
 goes under the other team. To change teams or the setup later, **Reset game** restarts the game, as the console's Reset button does.
 **Full screen** (or a double-click on the game) shows the game on the whole screen; Esc leaves it.
+**Change ROM…** switches to another ROM, Genesis or SNES, at any time: the page restarts itself straight into it
+(the game in progress is lost; if the sound stays off after the switch, click the game once).
+
+**Which game settings work?**
+Penalties, line changes, period length and either goalie setting are up to you. The bot plays
+overtime too. With the Goalie option on Manual the bot also plays its own goalie at a penalty shot. Penalty shots: it
+shoots them (a breakaway deke) and defends them.
+
+**The keys don't do anything.**
+Click the game once. The keyboard goes to whatever was clicked last, so after a click elsewhere on the page the game
+may not be listening (the page's own buttons hand the keyboard back to the game). With a gamepad, press a
+button on it once so the browser sees it.
+
+**"Couldn't load the bot", or the bot isn't playing.**
+The line above the game always says what the bot is doing. "Waiting: no team for controller 2" means the game's
+Players option isn't on One - Home or One - Visitor yet. "Couldn't load..." means a file didn't arrive (the page
+tries each several times): check the connection and reload the page; your ROM is remembered. If the bot ever hits an
+error in play it restarts itself and the line counts it ("bot errors, restarted"); tell us if you see that.
+
+**Can I stream it?**
+Yes. Capture the browser window or use Full screen. Keep the page's tab in front: browsers slow down or pause a page
+in a background tab, and the game with it. The stats box under the game can be captured too.
 
 **Are there stats?**
 Yes: under the game, a live box for both teams: the game's own counts (goals and shots by period, faceoffs won and
@@ -34,7 +56,6 @@ shot attempts (wide and blocked too, but not from the shooter's own half: clears
 within 20 feet of the net), and possession (time with the puck on a skater's stick, and in the other team's zone).
 Hover over a row's name for what it counts. xG and the full Match Viewer stats aren't on the page yet. The box follows
 the game while it's played and keeps the game's last numbers after it (Exit Game, the menus) until the next game starts.
-Penalties, line changes and period length are up to you.
 
 **What are the controls?**
 Keyboard: the arrow keys to skate, A / S / D for the Genesis A / B / C buttons, and Enter for Start. Gamepad (Xbox
@@ -134,7 +155,8 @@ Yes, please, with the version number and roughly what happened. That's how the c
 ## Technical details
 
 **How does it work?**
-- [EmulatorJS](https://emulatorjs.org) runs the game in the page with the Genesis Plus GX emulator.
+- [EmulatorJS](https://emulatorjs.org) runs the game in the page with the Genesis Plus GX emulator (Snes9x for the
+  SNES game).
 - [Pyodide](https://pyodide.org) runs the bot's Python code in the page too.
 - Each frame, the page copies a block of the game's memory to the bot, and the bot's choice goes back to controller
   2 as button presses.
@@ -156,5 +178,5 @@ There is a RetroArch version (`analysis/scoring_map/bot_live.py`). It needs Pyth
 the easy way.
 
 **Licences?**
-EmulatorJS is GPL-3.0, and Genesis Plus GX is licensed for non-commercial use, so the page stays free. NHL '94
+EmulatorJS is GPL-3.0, and Genesis Plus GX and Snes9x are licensed for non-commercial use, so the page stays free. NHL '94
 isn't included: bring your own copy.

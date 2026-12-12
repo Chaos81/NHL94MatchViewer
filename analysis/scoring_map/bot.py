@@ -695,6 +695,45 @@ def nn105_frames():
     return _NN105
 
 
+# version 110 (2026-12-12, the user: "Next thing we can try with GENS is EA Specials. These will be tricky"): 108 with
+# people's EA Special. gen_ea_frames.json (analysis/gen_ea_library.py): 113 attempts by people on the computer's goalie,
+# the 70 samples before the first shot in NN105's measures and presses, mirrored by hand. People take it from one spot
+# (released about 73 out and 78 to the off-wing side, in on the diagonal at 1.9 a frame, C tapped 3 frames with the
+# d-pad across at the far side), and what decides it is who is near where the rebound comes (about 35 out, 18 to the
+# shooter's side): none of their skaters within 75 of that spot, 19 goals of 40 tries; one nearer, 9 of 73. Version
+# 8's line scored 18% a try in games, an opponent first to 22 of 39 loose pucks (STUDY_NOTES).
+# So: with no skater of theirs within "clear" of the spot (while following: "keep") and the computer in goal, the
+# approach is followed frame by frame as NN105 does; at a person's C press, version 7's first shot (phase "ea"), the
+# chase ("eaf") and the shot at the near post ("ea2").
+EA110 = {"out": (55, 150), "room": 22, "scale": (10.0, 10.0, 0.5, 0.5, 4.0, 8.0), "start": 2.0, "drop": 3.2, "fire": 2.2,
+         "stick": 0.6, "abort": 16, "band": 28, "ahead": 3, "spot": (35.0, 18.0), "clear": 75, "keep": 60,
+         "file": "gen_ea_frames.json"}
+_EA110 = None
+
+
+def ea110_frames():
+    """gen_ea_frames.json's attempts whose first shot the goalie saved: each frame up to the C press as (attempt,
+    frame, is the C press, the six measures)."""
+    global _EA110
+    if _EA110 is None:
+        import json
+        from pathlib import Path
+        T = [t for t in json.loads(Path(__file__).with_name(EA110["file"]).read_text()) if t["first"] == "save"]
+        rows = []
+        for k, t in enumerate(T):
+            fr = t["fr"]
+            ta = len(fr) - 1
+            while ta > 0 and not fr[ta][8]:
+                ta -= 1
+            while ta > 0 and fr[ta - 1][8]:
+                ta -= 1
+            t["ta"] = ta
+            if fr[ta][8]:
+                rows += [(k, i, i == ta) + tuple(fr[i][:6]) for i in range(ta + 1)]
+        _EA110 = (rows, T)
+    return _EA110
+
+
 # The one-timer pass from people's (2026-12-12; 105 and SNES Bot 6 pass for a one-timer half as often as before, and
 # 103's own pass put first cost more imitated goals than it gave: version 106). gen_ot_passes.json / snes_ot_passes.json
 # (analysis/onetimer_pass_library.py): every pass by a person that became a one-timer on the computer's goalie, where
@@ -738,6 +777,10 @@ class Bot:
         if version == 108:
             self.nn105 = True
         self.ps = False
+        self.ea110 = version == 110                 # 110: 108 with people's EA Special (EA110)
+        self.ea_cfg = dict(EA110)
+        if version == 110:
+            self.nn105 = self.otp_on = True
         self.bk109 = version == 109                 # 109: 108 leaving a clean breakaway to 92's deke (ALONE92)
         if version == 109:
             self.nn105 = self.otp_on = True
@@ -746,7 +789,7 @@ class Bot:
         if version == 107:                          # 107: 105 begun and kept nearer their skaters (SNES Bot 6's room 15, abort 11)
             self.nn105 = True
             self.nn105_cfg.update(room=15, abort=11)
-        if version in (105, 106, 107, 108, 109):
+        if version in (105, 106, 107, 108, 109, 110):
             version = 103
         self.rng = __import__("random").Random(7919 * team + (51 if version in (52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104) else version))   # version 40's draws
         self.v52 = version == 52
@@ -914,6 +957,9 @@ class Bot:
             else:
                 self.note("nn lost", t=self.t)
                 self.phase, self.t = "free", 0
+        if owner != me and self.phase == "ean":
+            self.note("ea lost", t=self.t)
+            self.phase, self.t = "free", 0
         if owner != me:
             self.deep_carry = None
         if owner == me:
@@ -1107,6 +1153,66 @@ class Bot:
         dx, dy = s * hm * side, s * din
         return (["C"] if c else []) + (pad(dir_to(dx, dy)) if dx or dy else [])
 
+    def eaplay110(self, P, me, s, g):
+        """People's EA Special approach followed frame by frame (EA110): the d-pad, or None for the rest of the play.
+        At a person's C press the first shot is version 7's (phase "ea")."""
+        D, m = self.ea_cfg, P[me]
+        on = self.phase == "ean"
+        if g is None or P[g]["flags"] & 8 or not (on or self.phase in ("carry", "free", "shot", "nn")):
+            return self.ea_off("goalie") if on else None
+        hm = 1 if m["left"] else -1
+        out = NET_Y - s * m["y"]
+        sk = [(NET_Y - s * P[k]["y"], hm * s * P[k]["x"]) for k in self.theirs if k != g and P[k]["pos"] not in (0, 0xFF)]
+        x0, x1 = out, hm * s * m["x"]
+        near = min((math.hypot(o - x0, a - x1) for o, a in sk), default=999)
+        spot = min((math.hypot(o - D["spot"][0], a - D["spot"][1]) for o, a in sk), default=999)
+        if on:
+            self.t += 1
+            if near < D["abort"] or spot < D["keep"]:
+                return self.ea_off("near" if near < D["abort"] else "spot", near=round(near), spot=round(spot))
+        elif not (D["out"][0] <= out <= D["out"][1]) or near < D["room"] or spot < D["clear"] or s * m["vy"] < 0.3:
+            return None
+        x2, x3 = hm * s * m["vx"], s * m["vy"]
+        x4, x5 = hm * s * P[g]["x"], hm * s * (P[PUCK]["x"] - m["x"])
+        s0, s1, s2, s3, s4, s5 = D["scale"]
+        band, fire, stick, ahead = D["band"], D["fire"], D["stick"], D["ahead"]
+        lk, li = self.ea_at if on else (-1, -1)
+        rows, T = ea110_frames()
+        best = (1e9, -1, -1)
+        for k, i, last, r0, r1, r2, r3, r4, r5 in rows:
+            if abs(r0 - out) > band:
+                continue
+            d = (((r0 - x0) / s0) ** 2 + ((r1 - x1) / s1) ** 2 + ((r2 - x2) / s2) ** 2 + ((r3 - x3) / s3) ** 2
+                 + ((r4 - x4) / s4) ** 2 + ((r5 - x5) / s5) ** 2) ** 0.5
+            if last and d > fire:
+                continue                                # the C press only from where a person pressed it
+            if k == lk and li < i <= li + ahead:
+                d -= stick
+            if (d, k, i) < best:
+                best = (d, k, i)
+        d, k, i = best
+        if k < 0 or d > (D["drop"] if on else D["start"]):
+            return self.ea_off("drop", d=round(d, 2) if k >= 0 else None) if on else None
+        t = T[k]
+        if not on:
+            self.note("ean start", out=round(out), ax=round(s * m["x"]), d=round(d, 2), near=round(near), spot=round(spot))
+            self.phase, self.t = "ean", 0
+        self.ea_at = (k, i)
+        if i == t["ta"]:
+            hand = "L" if m["left"] else "R"
+            self.phase, self.t = "ea", 0                # C now, aimed across (the carry's phase "ea" holds it)
+            self.note("ea start", ax=round(s * m["x"]), ay=round(s * m["y"]), out=round(out), d=round(d, 2), hand=hand, s=s,
+                      v=round(math.hypot(m["vx"], m["vy"]), 2), near=round(near), spot=round(spot), people=True)
+            return ["C"] + pad(self.aview_s(s, self.ea_dir(2, hand)))
+        side, din = t["fr"][i][6:8]
+        dx, dy = s * hm * side, s * din
+        return pad(dir_to(dx, dy)) if dx or dy else []
+
+    def ea_off(self, why, **kw):
+        self.note("ean off", why=why, t=self.t, **kw)
+        self.phase, self.t = "carry", 0
+        return None
+
     def offence(self, P, me, s, g):
         m = P[me]
         # 109 (2026-12-12): alone against the goalie the imitation scored 0 of 31 penalty shots and 92's deke 13 of 32
@@ -1117,6 +1223,12 @@ class Bot:
         if aside and self.phase == "nn":
             self.note("nn aside", out=round(NET_Y - s * P[me]["y"]))
             self.phase, self.t = "carry", 0
+        if self.ea110 and self.phase in ("ea", "ea2"):
+            aside = True                                # the EA Special's own shots: the carry's phases "ea" / "ea2"
+        elif self.ea110 and not aside:
+            out = self.eaplay110(P, me, s, g)
+            if out is not None:
+                return out
         if self.otp_on and not aside:
             out = self.otpass(P, me, s, g)
             if out is not None:
