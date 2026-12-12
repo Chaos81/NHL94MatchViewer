@@ -13530,3 +13530,7 @@ The user: defence next, by imitation as the scoring was.
 - **The SNES bot** has the same option (snes_bot `gk`: X takes the goalie, B gives a skater back; snes_bot_vs.py
   NHL94_SNES_MANUAL=1 sets manual goalies, its games were on the game's Automatic). A game traced: the goalie taken at
   each of 8 calls, handed back after 36-117 frames.
+- **112's goalie tuned** (14 games, 426 entries, the base 10.9%): taken from farther (170 out, 110 across) -0.6 +- 1.0
+  goals a hundred entries; 20 out +0.3 +- 0.7; 10 out -2.3 +- 0.8; any heading -0.1 +- 0.3. 14 out stays.
+- **SNES, whole games on manual goalies** (snes_vs_gk_2026-12-12, 12 pairs): the bot with `gk` against SNES Bot 6,
+  5.33 goals a game against 2.21, +3.12 +- 0.61; won 21, lost 2, tied 1; shots -3.4 a game. Not yet the default.
