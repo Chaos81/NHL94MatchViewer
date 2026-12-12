@@ -44,12 +44,14 @@ bot = None
 playing = (None, None)          # (team, version) the bot was made for
 
 
-def step(block, team, version, home_goals=None, away_goals=None):
+def step(block, team, version, home_goals=None, away_goals=None, ps_flags=None):
     """One frame: block (the page's Uint8Array), the bot's team (0 Home, 1 Away), the version, the score; the buttons
     to hold."""
     global bot, playing
     live.block = bytes(block.to_py()) if hasattr(block, "to_py") else bytes(block)
     live.score = {} if home_goals is None else {0xC6DA: int(home_goals), 0xCA3E: int(away_goals)}
+    if ps_flags is not None:
+        live.score[0xC2F2] = int(ps_flags)       # BA_PS_flags, outside the block: a penalty shot under way (bot.py's PENSHOT)
     if bot is None or playing != (team, version):
         bot, playing = Bot(team, version), (team, version)
     return " ".join(bot.step(live))

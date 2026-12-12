@@ -774,6 +774,16 @@ class SnesBot(bot.Bot):
             self.note("keep off", d=round((dx * dx + dy * dy) ** 0.5))
         return {b for b in want if b not in DIRS} | set(pad(dir_to(tx - 0.3 * dx, ty - 0.3 * dy)))
 
+    def penshot(self, e, P):
+        """A penalty shot under way: the SNES's penshotlive ($1E9D). bot.py's PENSHOT: with manual goalies the pad is
+        given the goalie, and the bot played him as a skater (Right and Down held, 62 from his net: 8 goals in 8;
+        a pad never pressed 2 in 8): he is kept on the line from the net's middle to the puck instead. Shooting,
+        SNES Bot 6 scored 5 of 16, SNES Bot 5 none, the computer's shooter 6 of 13: nothing changed there."""
+        try:
+            return bool(e.w(0x1E9D))
+        except (KeyError, AttributeError, IndexError):
+            return False
+
     def read(self, e):
         P, owner = snes_view.read(e)
         self._P, self._owner = P, owner

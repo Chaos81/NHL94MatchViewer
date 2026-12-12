@@ -112,6 +112,8 @@ than out-reacting you.
 - It aims its wrist shots away from the goalie when he is off the line to the net.
 - Strong shooters take slapshots across from the slot, aimed at the far side.
 - At faceoffs, it mashes B before the drop.
+- At a penalty shot it dekes the goalie as on a breakaway; defending one with manual goalies, it keeps its goalie
+  between the puck and the net.
 
 **And on defence?**
 - It chases and checks the puck carrier.

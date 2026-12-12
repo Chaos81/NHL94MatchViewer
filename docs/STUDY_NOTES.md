@@ -13381,3 +13381,33 @@ games()). The very strict NHL '95 pair are scratch copies (multiplier word $8997
   bot's ordinary shots 0.388 xG each. The user: "I would like to see the bot try some more one-timers, though. Sensible
   ones." So 108 is the default (DEFAULT_VERSION; the page loads gen_ot_passes.json; tests/webbot_check.mjs passes,
   0.94 ms a decision). The bot has no play for a penalty shot against it (the user): open.
+
+### The bots at a penalty shot (2026-12-12)
+
+The user: "the bot doesn't know how to handle a defensive penalty shot"; both bots, defending and attacking; the user
+always plays with manual goalies. `gen_bot_penshot_test.py` / `snes_bot_penshot_test.py`: penalty shots awarded in the
+headless game (the Genesis by a breakaway foul as ps_fixes_test.py does, the SNES by BA_Sktr_SCnum / pspad / a PenShot
+entry from a moment of the bot's own game, goaliemode1 / 2 set to manual), each played once per variant from the same
+moment and seed words.
+
+| | Genesis | SNES |
+|---|---|---|
+| The bot shoots, before | 0 of 15 (0 of 31 in the first runs) | 5 of 16 (SNES Bot 6; SNES Bot 5 none of 16) |
+| The bot shoots, now | 5 of 15 | unchanged |
+| The computer's own shooter | 0 of 13 | 6 of 13 |
+| The bot defends, before | 2 of 19 against | 15 of 16 against |
+| The bot defends, now | 1 of 19 | 0 of 16 |
+| A pad never pressed in goal | 6 of 19 | 2 of 16 |
+| The computer's own goalie | 0 of 18 | 8 of 14 (manual set, no pad) |
+
+- Shooting on the Genesis the imitation (NN105) took the carry and never scored: it follows goals scored in open play.
+  At a penalty shot the imitation and the one-timer pass stand aside and 103's breakaway deke plays (bot.py PENSHOT).
+- Defending, the game gives the pad the goalie. The Genesis bot played him as a skater (Down and B, 36 from his net's
+  middle); the SNES bot took a skater sent off the ice for its own (he keeps the person flag; the goalie has it too)
+  and held Right to bring him back, which slid the goalie 57 from his net. Now the player on the ice is the bot's, and
+  the goalie is kept on the line from his net's middle to the puck, 14 out, nothing else pressed.
+- A penalty shot is read from BA_PS_flags $C2F2 bit $0400 (Genesis; outside the block the web page reads, so the page
+  passes the word; bot_live.py doesn't yet, so on RetroArch the Genesis bot plays a penalty shot as before) and
+  penshotlive $1E9D (SNES). With the SNES's Automatic goalies no pad is given the goalie.
+- People's penalty shots in the recordings: 21 on the SNES in 80 games (6 scored), the goalie's person moving him
+  70-85% of the time, about half of them far out at the shooter; none found in the Genesis games.

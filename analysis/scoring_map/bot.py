@@ -716,6 +716,18 @@ def ot_passes(name):
     return _OTP[name]
 
 
+# PENALTY SHOTS (2026-12-12, the user: "the bot doesn't know how to handle a defensive penalty shot"; then: both bots,
+# defending and attacking). gen_bot_penshot_test.py, penalty shots awarded in live play and played once per variant:
+# - shooting, 105 / 108 scored 0 of 31: the imitation follows goals scored in open play. 103's breakaway deke scored 8
+#   of 17, the computer's own shooter 0 of 28. So in a penalty shot the imitation and the one-timer pass stand aside.
+# - defending, the game gives the pad the goalie and the bot played him as a skater (Down and B held, 37 from his
+#   net's middle on average): 2 goals in 17; a pad never pressed 6 in 17; the computer's own goalie 0 in 16. Here he
+#   is kept on the line from the net's middle to the puck, "depth" out, within "tol"; nothing else pressed.
+# A penalty shot: the game's BA_PS_flags ($C2F2) bit $0400 (the attempt under way; the web page passes the word), the
+# SNES's penshotlive ($1E9D).
+PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, "on": _os.environ.get("NHL94_PS") != "0"}
+
+
 class Bot:
     def __init__(self, team=0, version=32):
         self.nn105 = version == 105                 # 105: 103 following people's goals frame by frame (NN105)
@@ -725,6 +737,7 @@ class Bot:
         self.otp_cfg = dict(OTPASS)
         if version == 108:
             self.nn105 = True
+        self.ps = False
         self.pass106 = version == 106               # 106: 105 keeping 103's one-timer passes (the pass first, PASS106)
         self.nn105 = self.nn105 or self.pass106
         if version == 107:                          # 107: 105 begun and kept nearer their skaters (SNES Bot 6's room 15, abort 11)
@@ -833,9 +846,13 @@ class Bot:
                 self.diff = (h - w) if self.mine[0] == 0 else (w - h)
             except KeyError:
                 self.diff = 0
-        me = next((k for k in self.mine if P[k]["flags"] & 8), None)
+        self.ps = PENSHOT["on"] and self.penshot(e, P)
+        # at a penalty shot a skater sent off the ice can keep the person flag (the SNES): the one on the ice is ours
+        me = next((k for k in self.mine if P[k]["flags"] & 8 and not (self.ps and P[k]["pos"] == 0xFF)), None)
         if me is None:
             return []
+        if self.ps and P[me]["pos"] == 0 and owner != me:
+            return self.ps_goalie(P, me)
         # a one-timer struck: a teammate in a shooting swing he began without the puck, the puck hit away from him
         pk = P[PUCK]
         for k in self.mine:
@@ -949,6 +966,27 @@ class Bot:
         """Fewer of our skaters on the ice than theirs (a player serving a penalty is off: position $FF)."""
         n = lambda ks: sum(1 for k in ks if P[k]["pos"] not in (0, 0xFF))
         return n(self.mine) < n(self.theirs)
+
+    def penshot(self, e, P):
+        """A penalty shot under way (PENSHOT)."""
+        try:
+            return bool(e.w(0xC2F2) & 0x0400)
+        except (KeyError, AttributeError, IndexError):
+            return False                            # (the Genesis keeps the off-ice players' positions: no telling from P)
+
+    def ps_goalie(self, P, me):
+        """The goalie at a penalty shot against us (PENSHOT): on the line from his net's middle to the puck."""
+        m, pk = P[me], P[PUCK]
+        ny = NET_Y if m["y"] > 0 else -NET_Y
+        dx, dy = pk["x"] - 0, pk["y"] - ny
+        L = math.hypot(dx, dy) or 1
+        d = min(PENSHOT["depth"], L / 2)
+        tx, ty = d * dx / L, ny + d * dy / L
+        if self.frame % 60 == 0:
+            self.note("ps goalie", x=round(m["x"]), y=round(m["y"]), tx=round(tx), ty=round(ty))
+        if math.hypot(tx - m["x"], ty - m["y"]) <= PENSHOT["tol"]:
+            return []
+        return pad(dir_to(tx - m["x"], ty - m["y"]))
 
     def note(self, what, **kw):
         self.log.append(dict(f=self.frame, ev=what, **kw))
@@ -1068,11 +1106,11 @@ class Bot:
 
     def offence(self, P, me, s, g):
         m = P[me]
-        if self.otp_on:
+        if self.otp_on and not self.ps:
             out = self.otpass(P, me, s, g)
             if out is not None:
                 return out
-        if self.nn105 and self.pass106 and self.phase != "nnp":
+        if self.nn105 and self.pass106 and self.phase != "nnp" and not self.ps:
             # 106 (2026-12-12): 105 passed for a one-timer half as often as 103 (5.7 against 10.2 a game; one-timer
             # goals 1.03 against 1.62), the imitation taking the carry first. Here 103's own play is tried on a copy:
             # where it would start a one-timer pass this frame, it is what the bot does
@@ -1087,7 +1125,7 @@ class Bot:
                 self.__dict__.update(probe.__dict__)
                 self.log, self.nn105 = log, True
                 return out
-        if self.nn105:
+        if self.nn105 and not self.ps:
             out = self.nnplay105(P, me, s, g)
             if out is not None:
                 return out

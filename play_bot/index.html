@@ -442,7 +442,7 @@ const GEN = {
   keys: "arrows, A / S / D = Genesis A / B / C, Enter = Start (gamepad X / A / B)",
   ready: "in Game Setup set Players to One - Home or One - Visitor, pick the teams and start the game",
   noTeam: "no team for controller 2 yet (Game Setup, Players: One - Home or One - Visitor)",
-  step: (team, version) => pyStep(heap().slice(ram + 0xB000, ram + 0xB900), team, version, rw(0xC6DA), rw(0xCA3E)),
+  step: (team, version) => pyStep(heap().slice(ram + 0xB000, ram + 0xB900), team, version, rw(0xC6DA), rw(0xCA3E), rw(0xC2F2)),     // the score; BA_PS_flags (a penalty shot under way: bot.py's PENSHOT)
   reset: () => { if (pyReset) pyReset(); },
 };
 const SNES = {
