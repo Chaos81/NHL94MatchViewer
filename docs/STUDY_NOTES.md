@@ -13443,3 +13443,16 @@ now treated as any other. Change ROM (the user): the emulator can't be taken dow
 ROM is saved and the page restarts itself into it (sessionStorage flag; Genesis or SNES by the file's name). Checked
 in headless Edge: both page checks, the focus after each button, a fetch failing twice, a ROM change and a system
 change.
+
+### The EA Special played out against the bot's own play (2026-12-12; `gen_ea_rollout.py`)
+
+96 games of GENS Bot 109 against the computer; at each of 335 moments where version 110 would begin people's EA
+Special approach (the rebound-spot gate opened to 35, begun within 2.6 of people's frames) the game was played on 300
+frames both ways from memory, 4 seed words each (1,340 play-outs a side). **A goal in the window: the EA Special 23.0%,
+as 109 played it 21.9%; net +1.0 +- 2.0 a moment (by moment).** The first shot left in 74% of the EA play-outs, the
+follow-up in 24%. Nothing separates it: nearest of theirs to the rebound spot 35-50 +4.4 +- 3.6, 50-65 +1.6, 65-80
+-3.3, 80-100 -4.7, 100+ +4.5 +- 5.3; inside the bot's own gate (within 2.0 of people's frames, nobody within 75 of the
+spot: 95 moments) -4.2 +- 3.8, outside it +3.1 +- 2.3. So against the computer's defence the EA Special is worth what
+the bot does there anyway, and people's gap by the defender near the rebound (47% against 12%) doesn't show in the
+bot's play-outs. 294 of the 335 moments began 130-150 out: the bot meets people's frames early in the approach. The
+follow-up (a quarter of tries) is where it could gain. 110 stays a trial.
