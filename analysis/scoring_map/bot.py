@@ -85,7 +85,7 @@ import math
 
 # the version bot_run.py, bot_live.py and the web page (play_bot/) play unless told otherwise (103 since 2026-12-10: 99 with the slapshot's aim in screen directions at the bottom net, SLAP103; 99 from 2026-12-09, 89 from 2026-12-07;
 # the history in bot_run.py's VERSION line)
-DEFAULT_VERSION = 108        # 108 since 2026-12-12 (the user after playing 105: more one-timers, sensible ones): 105 with people's one-timer pass (OTPASS; 71 pairs against 105: -0.21 +- 0.26 goals a game, one-timer goals 1.55 against 0.96). 105: 103 following people's goals frame by frame (NN105); 116 pairs against 103: +0.96 +- 0.17 goals a game
+DEFAULT_VERSION = 109         # 2026-12-12 (the user): 108 leaving a clean breakaway to 92's deke (55 pairs against 108: +0.24 +- 0.27 goals a game)
 SNES_VERSION = 99           # the SNES bot's base (snes_bot.py; 103's screen-direction aim not yet tested on the SNES)
 
 BASE, SZ = 0xB04A, 0x80
@@ -781,7 +781,7 @@ class Bot:
         self.ea_cfg = dict(EA110)
         if version == 110:
             self.nn105 = self.otp_on = True
-        self.bk109 = version == 109                 # 109: 108 leaving a clean breakaway to 92's deke (ALONE92)
+        self.bk109 = version in (109, 110)                 # 109: 108 leaving a clean breakaway to 92's deke (ALONE92)
         if version == 109:
             self.nn105 = self.otp_on = True
         self.pass106 = version == 106               # 106: 105 keeping 103's one-timer passes (the pass first, PASS106)

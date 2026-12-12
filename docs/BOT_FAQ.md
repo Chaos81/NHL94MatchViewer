@@ -64,7 +64,7 @@ Q / E = L / R; on a gamepad the buttons sit in the SNES's places. The Controls b
 browser remembers it.
 
 **Can I choose how the bot plays?**
-Yes. On the Genesis the Bot menu offers the current version and recent ones ("GENS Bot 108" and so on); or add `?v=`
+Yes. On the Genesis the Bot menu offers the current version and recent ones ("GENS Bot 109" and so on); or add `?v=`
 and a version number to the page's address (for example `?v=97`). Newer versions aren't always stronger: each tries one idea.
 GENS Bot 102, marked "floater" in the menu, plays like the default but often skates across the crease for a
 backside floater: about as strong, a different style to face.
@@ -129,7 +129,8 @@ than out-reacting you.
 - GENS Bot 108 passes for a one-timer where people's passes scored: it measures each teammate as the receiver against
   298 one-timer passes people made on the computer's goalie and passes when the ones most like it scored often. It is
   as strong as 105 (71 pairs of games) with half again as many one-timer goals.
-- On a breakaway, it skates to a set spot and dekes the goalie.
+- On a clean breakaway, it skates to a set spot and dekes the goalie (GENS Bot 109 leaves breakaways to this deke
+  rather than the library: alone against the goalie the deke scored far more often).
 - It passes across the slot to an open teammate for a one-timer.
 - It aims its wrist shots away from the goalie when he is off the line to the net.
 - Strong shooters take slapshots across from the slot, aimed at the far side.
