@@ -13517,3 +13517,7 @@ The user: defence next, by imitation as the scoring was.
 - **Whole games, 112 (any carrier) against 110**, 24 pairs with the sides swapped: 5.56 goals a game against 3.25,
   +2.31 +- 0.41; won 37, lost 11. The attacker is the bot itself, its deke learned on the computer's goalie: against a
   person it is untested.
+- **112 the default** (the user, 2026-12-12). Against the computer, 20 games each on the same seeds: 112 6.30 for,
+  0.90 against; 110 6.90, 1.00 (no harm; the computer's attack is too weak to show the gain). With the Goalie option
+  on Auto (goaliemode1 $D05A = 1) B never hands the goalie over: after 40 frames of B the bot leaves it for 3,600
+  frames ("gk none"). On the page 110 stays in the Bot menu.

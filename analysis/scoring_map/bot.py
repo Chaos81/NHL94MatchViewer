@@ -85,7 +85,7 @@ import math
 
 # the version bot_run.py, bot_live.py and the web page (play_bot/) play unless told otherwise (103 since 2026-12-10: 99 with the slapshot's aim in screen directions at the bottom net, SLAP103; 99 from 2026-12-09, 89 from 2026-12-07;
 # the history in bot_run.py's VERSION line)
-DEFAULT_VERSION = 110         # 2026-12-12 (the user: more variety in its play): 109 with people's EA Special (EA110); as strong as 109 against the computer
+DEFAULT_VERSION = 112         # 2026-12-12 (the user): 110 taking its goalie against a carrier coming in (GK112); 24 pairs against 110: +2.31 +- 0.41 goals a game
 SNES_VERSION = 99           # the SNES bot's base (snes_bot.py; 103's screen-direction aim not yet tested on the SNES)
 
 BASE, SZ = 0xB04A, 0x80
@@ -820,7 +820,7 @@ class Bot:
         self.def111 = version == 111                # trial 111: 110 following people's defending (DEF111)
         self.def_cfg = dict(DEF111)
         self.dn = None
-        self.gk112 = version == 112                 # trial 112: 110 taking its goalie against a carrier in on him (GK112)
+        self.gk112 = version == 112                 # 112: 110 taking its goalie against a carrier in on him (GK112)
         self.gk_cfg = dict(GK112)
         if version in (111, 112):
             version = 110
@@ -1130,10 +1130,15 @@ class Bot:
                 return pad(dir_to(tx - m["x"], ty - m["y"]))
             self.gk_b = not getattr(self, "gk_b", False)   # back to a skater: B tapped
             return ["B"] if self.gk_b else []
-        if threat:
+        if threat and self.frame >= getattr(self, "gk_wait", 0):
             if self.frame - getattr(self, "gk_take", -999) > 120:
                 self.note("gk take", out=round(abs(ny - P[owner]["y"])))
+            self.gk_n = getattr(self, "gk_n", 0) + 1 if self.frame - getattr(self, "gk_take", -999) == 1 else 1
             self.gk_take = self.frame
+            if self.gk_n > 40:                      # B held and no goalie (the Goalie option on Auto): leave it a while
+                self.note("gk none")
+                self.gk_wait = self.frame + 3600
+                return None
             return ["B"]
         return None
 

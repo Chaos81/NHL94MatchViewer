@@ -64,11 +64,14 @@ Q / E = L / R; on a gamepad the buttons sit in the SNES's places. The Controls b
 browser remembers it.
 
 **Can I choose how the bot plays?**
-Yes. On the Genesis the Bot menu offers the current version and recent ones ("GENS Bot 110" and so on); or add `?v=`
+Yes. On the Genesis the Bot menu offers the current version and recent ones ("GENS Bot 112" and so on); or add `?v=`
 and a version number to the page's address (for example `?v=97`). Newer versions aren't always stronger: each tries one idea.
-GENS Bot 110, the default, also plays the EA Special as people do (a wrist shot from the side for the rebound, then
-the open near post), only when no defender is near where the rebound comes. GENS Bot 109 is the same bot without it:
-about as strong against the computer.
+GENS Bot 112, the default, takes its own goalie when you come in on its net, as people do with the Goalie option on
+Manual (it holds B until it has him, stands him out on the line to the puck, and goes back to a skater afterwards):
+against the bot before it, it gave up about 40% fewer goals. With the Goalie option on Auto the game won't hand him over: the bot tries for under a second, then plays on as GENS Bot 110 for a while.
+GENS Bot 110 is the same bot leaving its goalie to the computer. Both play the EA Special as people do (a wrist shot
+from the side for the rebound, then the open near post), only when no defender is near where the rebound comes; GENS
+Bot 109 is 110 without it.
 GENS Bot 102, marked "floater" in the menu, plays like the default but often skates across the crease for a
 backside floater: about as strong, a different style to face.
 On the SNES there is one bot, "SNES Bot 6": built on GENS Bot 99 with SNES additions (2 keeps clear of the goalie,
