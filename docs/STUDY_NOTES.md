@@ -13456,3 +13456,24 @@ spot: 95 moments) -4.2 +- 3.8, outside it +3.1 +- 2.3. So against the computer's
 the bot does there anyway, and people's gap by the defender near the rebound (47% against 12%) doesn't show in the
 bot's play-outs. 294 of the 335 moments began 130-150 out: the bot meets people's frames early in the approach. The
 follow-up (a quarter of tries) is where it could gain. 110 stays a trial.
+
+### The EA Special's follow-up, two rounds (2026-12-12; `gen_ea_rollout.py`, NHL94_EA_VARIANTS=1 / 2)
+
+The user: improve the EA Special. Each moment played out by versions of it too (36 games a round, 4 seeds a moment).
+
+- **What becomes of the bot's first shot** (1,153 first shots, round 1): one of theirs first to the loose puck 49%
+  (people's library: cleared 29%), a follow-up shot 28% (people 32%), held 13% (13%), nobody in 70 frames 5%. A goal
+  from 60% of follow-ups (people 76%). Theirs take it mostly 30-50 frames after the shot; people have it at a median
+  30. By the nearest of theirs to the rebound spot at the C press: under 45, a follow-up from 18-23% of first shots;
+  45 and over, 34-40%. By the release: 50-65 across 42% follow-ups (37% goals), 65-95 across 23%; the distance out
+  doesn't sort it (the bot releases mostly 90-130 out, people 73: the C press is taken up to "fire" 2.2 from a
+  person's, 20 units in distance alone).
+- **Round 1, the library narrowed** (101 moments; net goals a moment against 109's own play): plain -2.0 +- 3.9;
+  attempts the goalie left loose only -2.7 +- 4.0; released 55-90 out only +0.5 +- 4.0; both -4.0 +- 3.2. Nothing.
+- **Round 2, the follow-up** (138 moments): plain +0.4 +- 3.3; "pre" (to the rebound spot while the shot is on its
+  way, then to where he can meet the puck) +0.0 +- 3.3, the same fates within 3 of 406; "gate45" (no first shot with
+  one of theirs within 45 of the spot) +0.7 +- 3.0, first shots 43% of play-outs for 73%, a follow-up from 38% of
+  them for 32%; both +0.9 +- 3.0.
+- So the chase isn't what loses the puck (skating to the spot early changes nothing): the computer's skaters are
+  simply nearer. The gate makes the tries more sensible without changing the goals. EA110 now has "press_spot" 45;
+  "pre" stays off. Against the computer the EA Special is worth the bot's own play, no more; 110 stays a trial.

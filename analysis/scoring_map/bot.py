@@ -707,18 +707,29 @@ def nn105_frames():
 # chase ("eaf") and the shot at the near post ("ea2").
 EA110 = {"out": (55, 150), "room": 22, "scale": (10.0, 10.0, 0.5, 0.5, 4.0, 8.0), "start": 2.0, "drop": 3.2, "fire": 2.2,
          "stick": 0.6, "abort": 16, "band": 28, "ahead": 3, "spot": (35.0, 18.0), "clear": 75, "keep": 60,
-         "file": "gen_ea_frames.json"}
-_EA110 = None
+         "file": "gen_ea_frames.json", "use": "all", "rel": None,
+         # the follow-up (gen_ea_rollout.py, 1,153 first shots: one of theirs first to the loose puck 49%, mostly 30-50
+         # frames on, where people have it at 30; the bot chased the shot at the goalie and turned back after the save).
+         # "pre": until the save he skates at the spot where the rebound comes, then at where he can meet the puck;
+         # "press_spot": no first shot with one of theirs within that of the spot at the C press (under 45: a
+         # follow-up from 18-23% of first shots, over it 34-40%)
+         "pre": False, "press_spot": 45, "lead": 2.0}
+_EA110 = {}
 
 
-def ea110_frames():
+def ea110_frames(use="all", rel=None):
     """gen_ea_frames.json's attempts whose first shot the goalie saved: each frame up to the C press as (attempt,
-    frame, is the C press, the six measures)."""
-    global _EA110
-    if _EA110 is None:
+    frame, is the C press, the six measures). use "rebound": only those the goalie left loose; rel (lo, hi): only
+    those released that far out."""
+    key = (use, tuple(rel) if rel else None)
+    if key not in _EA110:
         import json
         from pathlib import Path
         T = [t for t in json.loads(Path(__file__).with_name(EA110["file"]).read_text()) if t["first"] == "save"]
+        if use == "rebound":
+            T = [t for t in T if t["after_first"] == "rebound"]
+        if rel:
+            T = [t for t in T if rel[0] <= t["fr"][-1][0] <= rel[1]]
         rows = []
         for k, t in enumerate(T):
             fr = t["fr"]
@@ -730,8 +741,8 @@ def ea110_frames():
             t["ta"] = ta
             if fr[ta][8]:
                 rows += [(k, i, i == ta) + tuple(fr[i][:6]) for i in range(ta + 1)]
-        _EA110 = (rows, T)
-    return _EA110
+        _EA110[key] = (rows, T)
+    return _EA110[key]
 
 
 # The one-timer pass from people's (2026-12-12; 105 and SNES Bot 6 pass for a one-timer half as often as before, and
@@ -946,6 +957,14 @@ class Bot:
                 self.log.append(dict(f=self.frame, ev="ea end", owner=owner, t=self.t,
                                      goalie=owner is not None and P[owner]["pos"] == 0))
                 self.phase, self.t = "shot", 91
+            elif getattr(self, "ea110", False) and self.ea_cfg["pre"] and getattr(self, "ea_s", None):
+                m, D, es = P[me], self.ea_cfg, self.ea_s
+                if es * pk["vy"] > 0.5 and self.t < 25:     # the shot still on its way in: to where the rebound comes
+                    tx, ty = self.ea_side * D["spot"][1], es * (NET_Y - D["spot"][0])
+                else:                                       # loose: where he can meet it
+                    k = min(20.0, math.hypot(pk["x"] - m["x"], pk["y"] - m["y"]) / D["lead"])
+                    tx, ty = pk["x"] + k * pk["vx"], pk["y"] + k * pk["vy"]
+                return pad(dir_to(tx - m["x"], ty - m["y"]))
             else:
                 return pad(dir_to(pk["x"] + 4 * pk["vx"] - P[me]["x"], pk["y"] + 4 * pk["vy"] - P[me]["y"]))
         if owner == me and self.phase == "shot" and self.t < 15:
@@ -1177,7 +1196,7 @@ class Bot:
         s0, s1, s2, s3, s4, s5 = D["scale"]
         band, fire, stick, ahead = D["band"], D["fire"], D["stick"], D["ahead"]
         lk, li = self.ea_at if on else (-1, -1)
-        rows, T = ea110_frames()
+        rows, T = ea110_frames(D["use"], D["rel"])
         best = (1e9, -1, -1)
         for k, i, last, r0, r1, r2, r3, r4, r5 in rows:
             if abs(r0 - out) > band:
@@ -1198,8 +1217,11 @@ class Bot:
             self.note("ean start", out=round(out), ax=round(s * m["x"]), d=round(d, 2), near=round(near), spot=round(spot))
             self.phase, self.t = "ean", 0
         self.ea_at = (k, i)
+        if i == t["ta"] and spot < D["press_spot"]:
+            return self.ea_off("press", spot=round(spot)) if on else None
         if i == t["ta"]:
             hand = "L" if m["left"] else "R"
+            self.ea_s, self.ea_side = s, (1 if m["x"] >= 0 else -1)
             self.phase, self.t = "ea", 0                # C now, aimed across (the carry's phase "ea" holds it)
             self.note("ea start", ax=round(s * m["x"]), ay=round(s * m["y"]), out=round(out), d=round(d, 2), hand=hand, s=s,
                       v=round(math.hypot(m["vx"], m["vy"]), 2), near=round(near), spot=round(spot), people=True)
