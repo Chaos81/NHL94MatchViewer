@@ -300,6 +300,7 @@ class SnesBot(bot.Bot):
         # SNES Bot 4 (2026-12-11, the user): the gated deke (SDEKE) and the aim held through the release (AIM_HOLD) on
         super().__init__(team, version or bot.SNES_VERSION)     # (bot.DEFAULT_VERSION, the Genesis's, until 2026-12-13: snes_bot_live.py gave none)
         self.held = {}                           # button -> frames held (>0) or released (<0)
+        self.chase116 = False                    # (the Genesis bot's burst for a loose puck: not tried on the SNES)
         # gk (2026-12-12): bot.py's GK112, the bot takes its own goalie against a carrier coming in (manual goalies:
         # X takes him; B, the pass button, gives a skater back). gk_cfg "depth:10+out:100" (snes_bot_vs's options)
         self.gk112 = bool(gk)

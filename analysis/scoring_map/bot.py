@@ -306,6 +306,7 @@ BACK86 = {"behind": 10, "clear": 60, "every": 30, "speed": 0.5, "head": 45}
 # teammate goal-side of the carrier (not farther up the ice than he is) nearer the puck's spot "ahead" frames on than
 # I am by "margin", a B tap (the game gives control on the release to the skater nearest that spot: people switch 16
 # times a minute (real) from behind the play, 73% to a goal-side skater; 86 3.4) at most every "gap" frames
+CHASE116 = {"far": 35, "every": 30}
 SWITCH87 = {"every": 60, "ahead": 16, "margin": 10, "gap": 20}
 # version 88 (2026-12-07): the wrist shot's side. 32's 'away from the goalie' took his side of the net's middle; the
 # bot's 162 wrist shots of cmp_v87 played out by tools/xg with every stick direction (runs/wrist_rules.py): as held
@@ -856,7 +857,8 @@ GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 
          # carrier is farther out than this: the skater is left to cover the receiver. People's games: the defender's
          # own skater within 25 of the receiver at a pass to the slot, a one-timer followed 4% of 101 passes and a
          # goal 1%; elsewhere 22-26% and 9-15%; with the defender in goal 44% and 26% (95 passes)
-         "yield": 0}        # the SNES: X takes the goalie (snes_bot `gk`)
+         "yield": 0,
+         "lead": 0, "lead_out": 60}        # the SNES: X takes the goalie (snes_bot `gk`)
 # Trial 113 (2026-12-12): the one-timer's receiver covered. One-timers are the second source of goals against the
 # bot's defence (122 of 514 in gen_def_rollout.py). Their carrier in our zone and one of theirs without the puck
 # within "slot" of the spot "front" out from our net: the bot's skater stands "off" from him on the line to the
@@ -902,6 +904,7 @@ class Bot:
                           "hit": 40, "burst": (8, 60)}
         if _os.environ.get("NHL94_REACT"):          # (whole games with it on, to count how often it fires)
             self.react_cfg["on"] = True
+        self.chase116 = version == 114              # (114 from 2026-12-13: the burst for a loose puck, CHASE116)
         self.wise114 = version == 114               # trial 114: 112 noticing a person in goal who stops it (WISE114)
         self.w_stops = self.w_goals = 0
         self.w_trick, self.w_rolled = None, False
@@ -1253,6 +1256,10 @@ class Bot:
             if threat:
                 self.gk_on = self.frame
                 dx, dy = pk["x"], pk["y"] - ny
+                if G.get("lead") and owner in self.theirs and abs(ny - P[owner]["y"]) <= G["lead_out"]:
+                    # a carrier cutting across close in (a player against the bot, 2026-12-13: its goalie does not
+                    # stop cross-crease goals): the line to where the puck will be "lead" frames on, not where it is
+                    dx += G["lead"] * P[owner]["vx"]
                 L = math.hypot(dx, dy) or 1
                 way = getattr(self, "gk_way", None)
                 d = min(SKILL112[way] if way in ("deep", "far") else G["depth"], L / 2)
@@ -3190,4 +3197,17 @@ class Bot:
         if nearest != me and dist_to_puck[nearest] + margin < dist_to_puck.get(me, 999) and "B" not in out \
                 and self.frame % 20 == 0 and not (self.v96 and not loose and out_c < SLOT96["zone"]) and not (self.v98 and not loose):
             out.append("B")                         # tap: control switches to whoever the game picks
+        if self.chase116 and loose and not out:
+            # CHASE116 (2026-12-13, a player against the bot: it never bursts for a loose puck and is outraced to it):
+            # C for the speed burst while the puck is still "far" off, already moving at it (BACK86's speed and
+            # heading), every "every" frames; not near the puck, where C would swing at it
+            K = CHASE116
+            gx, gy = tx - m["x"], ty - m["y"]
+            gd, sp = math.hypot(gx, gy), math.hypot(m["vx"], m["vy"])
+            if gd > K["far"] and sp > BACK86["speed"] and self.frame - getattr(self, "chase_c", -999) >= K["every"] \
+                    and (m["vx"] * gx + m["vy"] * gy) / (sp * gd) > math.cos(math.radians(BACK86["head"])):
+                if self.frame - getattr(self, "chase_c", -999) > 120:
+                    self.note("chase", d=round(gd))
+                self.chase_c = self.frame
+                out.append("C")
         return out + pad(d)

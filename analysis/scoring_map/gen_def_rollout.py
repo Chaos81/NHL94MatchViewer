@@ -27,6 +27,10 @@ WINDOW, SEEDS, COOL, LINE = 300, 4, 200, 178
 R = lambda k: 0xB04A + k * 0x80   # noqa: E731
 # a variant: the Home bot's settings changed from the moment on
 VARIANTS = {
+    # the goalie leading a carrier who cuts across close in (cross-crease goals)
+    "goalie leads 5": {"gk_cfg": {"lead": 5}},
+    "goalie leads 10": {"gk_cfg": {"lead": 10}},
+    "goalie leads 10, on the line": {"gk_cfg": {"lead": 10, "depth": 8.0}},
     # their pass answered: B to the skater nearest where the puck is going, then at the receiver with a burst
     "pass react": {"react_cfg": {"on": True}},
     "pass react, no burst": {"react_cfg": {"on": True, "burst": (999, 999)}},
