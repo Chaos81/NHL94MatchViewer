@@ -13576,3 +13576,8 @@ The user's first three games against GENS Bot 112 on the web page, recorded from
   Bot 7, 16 pairs, manual goalies: goals +0.31 +- 0.34 a game (2.47 against 2.16), shots -4.16 +- 0.96; won 18, lost
   10, tied 4. snes_bot_live.py built the SNES bot on bot.DEFAULT_VERSION (the Genesis's) when given no version: now
   bot.SNES_VERSION.
+- The SNES one-timer pass over 48 pairs: goals +0.12 +- 0.21 a game (2.43 against 2.30), shots -4.64 +- 0.57; won 44,
+  lost 35, tied 17. A game: one-timer passes shot 12.5 against 3.1, imitated shots 8.2 against 18.2, passes 48.8
+  against 29.2. As strong, a different mix (as GENS Bot 108 against 105): the user's choice.
+- REACT115 counted in two whole games (NHL94_REACT): it fires at most of their one-timer passes, 2 frames after the
+  pass, the skater taken 18-32 from the puck's spot: a fair test, and nothing.

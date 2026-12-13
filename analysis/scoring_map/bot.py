@@ -900,6 +900,8 @@ class Bot:
         # before the pass, so the bot answers the pass itself (see defence)
         self.react_cfg = {"on": False, "window": 25, "zone": 190, "speed": 2.0, "ahead": 16, "margin": 10, "again": 12,
                           "hit": 40, "burst": (8, 60)}
+        if _os.environ.get("NHL94_REACT"):          # (whole games with it on, to count how often it fires)
+            self.react_cfg["on"] = True
         self.wise114 = version == 114               # trial 114: 112 noticing a person in goal who stops it (WISE114)
         self.w_stops = self.w_goals = 0
         self.w_trick, self.w_rolled = None, False
