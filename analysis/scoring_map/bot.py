@@ -858,7 +858,7 @@ GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 
          # own skater within 25 of the receiver at a pass to the slot, a one-timer followed 4% of 101 passes and a
          # goal 1%; elsewhere 22-26% and 9-15%; with the defender in goal 44% and 26% (95 passes)
          "yield": 0,
-         "lead": 0, "lead_out": 60}        # the SNES: X takes the goalie (snes_bot `gk`)
+         "lead": 0, "lead_out": 60, "lead_side": 0}        # the SNES: X takes the goalie (snes_bot `gk`)
 # Trial 113 (2026-12-12): the one-timer's receiver covered. One-timers are the second source of goals against the
 # bot's defence (122 of 514 in gen_def_rollout.py). Their carrier in our zone and one of theirs without the puck
 # within "slot" of the spot "front" out from our net: the bot's skater stands "off" from him on the line to the
@@ -1256,7 +1256,9 @@ class Bot:
             if threat:
                 self.gk_on = self.frame
                 dx, dy = pk["x"], pk["y"] - ny
-                if G.get("lead") and owner in self.theirs and abs(ny - P[owner]["y"]) <= G["lead_out"]:
+                if G.get("lead") and owner in self.theirs and abs(ny - P[owner]["y"]) <= G["lead_out"] \
+                        and (not G.get("lead_side") or abs(P[owner]["vx"]) >= G["lead_side"]
+                             and abs(P[owner]["vx"]) > abs(P[owner]["vy"])):
                     # a carrier cutting across close in (a player against the bot, 2026-12-13: its goalie does not
                     # stop cross-crease goals): the line to where the puck will be "lead" frames on, not where it is
                     dx += G["lead"] * P[owner]["vx"]
