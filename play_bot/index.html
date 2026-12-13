@@ -199,6 +199,8 @@ async function loadBot() {
     pyodide.FS.writeFile("/home/pyodide/" + f.split("/").pop(), await fetchText(f));
   }
   pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide'); import webbot");
+  const skill = new URLSearchParams(location.search).get("skill");          // GENS: ?skill=cb:0.5+gk:0.7+gk_break:0.5 (bot.py SKILL112)
+  if (skill && /^[a-z_:.+, 0-9]+$/.test(skill)) { pyodide.globals.set("page_skill", skill); pyodide.runPython("import bot; print('skill', bot.set_skill(page_skill))"); }
   const wb = pyodide.pyimport("webbot");
   pyStep = wb.step; pyReset = wb.reset; pyStepSnes = wb.step_snes; pyResetSnes = wb.reset_snes;
 }

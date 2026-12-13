@@ -15,7 +15,7 @@ import { join } from "node:path";
 const SECONDS = +(process.argv[2] || 60), PORT = +(process.argv[3] || 8094), DEBUG = 9333, AWAY = process.argv[4] === "away", RECORDS = process.argv[5] === "records";
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const profile = mkdtempSync(join(tmpdir(), "webbot-edge-"));
-const url = `http://localhost:${PORT}/play_bot/?rom=/test_rom.bin`;
+const url = `http://localhost:${PORT}/play_bot/?rom=/test_rom.bin` + (process.env.WEBBOT_QUERY ? "&" + process.env.WEBBOT_QUERY : "");   // e.g. skill=cb:0.5+gk:0.5
 const edge = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${DEBUG}`, `--user-data-dir=${profile}`,
   "--autoplay-policy=no-user-gesture-required", "--window-size=1100,1000", "--mute-audio", url], { stdio: "ignore" });
 const sleep = ms => new Promise(r => setTimeout(r, ms));

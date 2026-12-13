@@ -789,6 +789,31 @@ PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, 
 # of our net, within "mid" of the middle, coming in, and ("alone") none of our skaters within "near" of him or goal
 # side within "ahead": B held until the pad has the goalie (17 frames), then PENSHOT's line from the net's middle to
 # the puck, "depth" out. No threat any more: B tapped to go back to a skater.
+# How well the bot plays two things it does better than people (2026-12-12, the user's idea after two games against 112:
+# a dial for each; 1.0 is the play as it was). "cb": the share of its bursts into a carrier thrown as the CB check (B a
+# few frames into the burst: the computer's checking formula, clear of the weight bug); the rest are plain C checks.
+# "gk": the share of carriers coming in against whom it plays its goalie as well as it can, "gk_break" the same on a
+# breakaway (none of its skaters within GK112 "near" of the carrier or goal-side of him within "ahead"); on the rest it
+# plays one of the "poor" ways, picked once for that carrier: "none" leaves the goalie to the computer, "late" takes him
+# "lag" frames late, "deep" / "far" stand him at those distances out rather than GK112's "depth".
+# NHL94_BOT_SKILL="cb:0.5+gk:0.7+gk_break:0.5" sets them; the web page's ?skill= the same (set_skill).
+SKILL112 = {"cb": 1.0, "gk": 1.0, "gk_break": 1.0, "poor": ("none", "late", "deep", "far"), "lag": 25, "deep": 3.0,
+            "far": 32.0, "gap": 60}
+
+
+def set_skill(text):
+    """The dials from "cb:0.5+gk:0.7" (a share each, 0 to 1); names it doesn't know are left alone."""
+    for part in (text or "").replace(",", "+").split("+"):
+        k, _, v = part.partition(":")
+        if k.strip() in ("cb", "gk", "gk_break"):
+            try:
+                SKILL112[k.strip()] = min(1.0, max(0.0, float(v)))
+            except ValueError:
+                pass
+    return {k: SKILL112[k] for k in ("cb", "gk", "gk_break")}
+
+
+set_skill(_os.environ.get("NHL94_BOT_SKILL"))
 GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 60, "depth": 14.0, "tol": 2.5, "loose": 70,
          "take": "B", "leave": "B"}        # the SNES: X takes the goalie (snes_bot `gk`)
 # Trial 113 (2026-12-12): the one-timer's receiver covered. One-timers are the second source of goals against the
@@ -1124,6 +1149,22 @@ class Bot:
                             break
             if not threat and getattr(self, "gk_on", -999) == self.frame - 1 and out <= G["out"] + 20 and me == gk:
                 threat = True                       # once in goal, to the end of his chance
+            if threat and (SKILL112["gk"] < 1 or SKILL112["gk_break"] < 1):
+                if self.frame - getattr(self, "gk_seen", -999) > SKILL112["gap"]:   # a new carrier coming in: how well?
+                    alone = True
+                    for k in self.mine:
+                        if P[k]["pos"] in (0, 0xFF):
+                            continue
+                        d = math.hypot(P[k]["x"] - c["x"], P[k]["y"] - c["y"])
+                        if d < G["near"] or (sn * (P[k]["y"] - c["y"]) > 0 and d < G["ahead"]):
+                            alone = False
+                            break
+                    well = self.rng.random() < SKILL112["gk_break" if alone else "gk"]
+                    self.gk_way = None if well else self.rng.choice(SKILL112["poor"])
+                    self.gk_from = self.frame
+                    if self.gk_way:
+                        self.note("gk poor", way=self.gk_way, alone=alone)
+                self.gk_seen = self.frame
         elif owner is None and me == gk and math.hypot(pk["x"], pk["y"] - ny) < G["loose"]:
             threat = True                           # a loose puck by the net: stay
         if me == gk:
@@ -1133,13 +1174,17 @@ class Bot:
                 self.gk_on = self.frame
                 dx, dy = pk["x"], pk["y"] - ny
                 L = math.hypot(dx, dy) or 1
-                d = min(G["depth"], L / 2)
+                way = getattr(self, "gk_way", None)
+                d = min(SKILL112[way] if way in ("deep", "far") else G["depth"], L / 2)
                 tx, ty = d * dx / L, ny + d * dy / L
                 if math.hypot(tx - m["x"], ty - m["y"]) <= G["tol"]:
                     return []
                 return pad(dir_to(tx - m["x"], ty - m["y"]))
             self.gk_b = not getattr(self, "gk_b", False)   # back to a skater: B tapped
             return [G["leave"]] if self.gk_b else []
+        way = getattr(self, "gk_way", None)
+        if threat and (way == "none" or way == "late" and self.frame - self.gk_from < SKILL112["lag"]):
+            return None                             # SKILL112: left to the computer, or taken late
         if threat and self.frame >= getattr(self, "gk_wait", 0):
             if self.frame - getattr(self, "gk_take", -999) > 120:
                 self.note("gk take", out=round(abs(ny - P[owner]["y"])))
@@ -2887,8 +2932,10 @@ class Bot:
                 # version 46: the CB check on purpose (people throw a quarter of their checks as CB, landing 43%
                 # against C's 33%): B a few frames into the burst, DEF46 "cb" of the time
                 self.cb_pick = self.version in (46, 47, 48, 49, 50) and self.rng.random() < (DEF47["cb"] if self.version in (47, 48, 49, 50) else DEF46["cb"])
+                self.cb_ok = SKILL112["cb"] >= 1 or self.rng.random() < SKILL112["cb"]   # SKILL112: the rest plain C checks
             if (self.version >= 21 and self.version not in (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50)
-                    or self.version in (46, 47, 48, 49, 50) and getattr(self, "cb_pick", False)) and getattr(self, "cb_at", -1) == self.frame:
+                    or self.version in (46, 47, 48, 49, 50) and getattr(self, "cb_pick", False)) and getattr(self, "cb_at", -1) == self.frame \
+                    and getattr(self, "cb_ok", True):
                 return ["B"]                        # version 21: the CB check (B mid-burst: the computer's checking
                                                     # formula decides the hit, not the person's weight bug)
         if (self.v94 or self.v99) and loose:

@@ -187,3 +187,7 @@ the easy way.
 **Licences?**
 EmulatorJS is GPL-3.0, and Genesis Plus GX and Snes9x are licensed for non-commercial use, so the page stays free. NHL '94
 isn't included: bring your own copy.
+
+## Can I make GENS Bot 112 a little less sharp?
+
+Yes, with `?skill=` in the page's address (GENS only). Three shares from 0 to 1, each 1 by default: `cb` (how many of its checks are the CB check rather than a plain C check), `gk` (how often it plays its goalie as well as it can against a carrier coming in) and `gk_break` (the same on a breakaway). On the rest it leaves the goalie to the computer, takes him late, or stands him too deep or too far out. Example: `?skill=cb:0.5+gk:0.7+gk_break:0.5`.
