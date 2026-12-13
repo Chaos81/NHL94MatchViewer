@@ -13536,3 +13536,36 @@ The user: defence next, by imitation as the scoring was.
   5.33 goals a game against 2.21, +3.12 +- 0.61; won 21, lost 2, tied 1; shots -3.4 a game. Not yet the default.
 - **SNES Bot 7** (the user, 2026-12-12): `gk` on by default, the page's name and its X button (RetroPad 9). On the
   game's Automatic goalies X hands nothing over: a game traced, X held 81 frames in all, "gk none" once, then left.
+
+## The bot against a person: one-timers, the goalie, tricks (2026-12-12 / 13)
+
+The user's first three games against GENS Bot 112 on the web page, recorded from Chrome (tests/helper_browser.py --bot):
+6-5 OT, 3-8, 3-2 for the user; shots 90-52, xG 19.8-20.0.
+
+- The bot's goalie: 28 shots faced with the bot in goal, 1 goal (xG 4.8); 62 with the computer, 11 (xG 15.0).
+- One-timers are how it is beaten: 28 by the user (9.3 a game; a side in 38 people's games: 4.3), 7 of his 12 goals,
+  9.2 of his xG. All 28 were struck with the computer in goal; at 9 of the passes the bot was in goal and left
+  (no carrier, so no threat: it tapped B). GK112 "stay" keeps it in through a pass.
+- People's passes into the slot (38 games, 1,063 passes) by the defender's own skater at the pass: within 25 of the
+  receiver (10% of passes) a one-timer followed 4% and a goal 1.0%; on the passer 24% / 13.0%; in the lane (within 18)
+  26% / 14.8%; 18-40 off it 22% / 8.8%; farther 24% / 12.2%; in goal 44% / 26.3%. Against the user the bot was on the
+  receiver at 2 of 57. (People may pass to a covered man only by mistake: selection.)
+- Played out, bot against bot (gen_def_rollout.py, 488 entries, goals against per 100 entries, + better): the goalie
+  leaving at a pass -0.1 +- 0.4 against staying; taken on a pass threat -0.8 +- 0.5, tight +0.2 +- 0.4; the receiver
+  covered before the goalie -0.7 +- 0.4, on him -0.6 +- 0.4, goalie later -0.7 +- 0.5. A third of the goals against
+  came with the bot in goal: a goalie on the puck's line does not stop one-timers.
+- Why the cover showed nothing (16 whole games each, version 113 with NHL94_COVER_FIRST, the skater's distance to the
+  receiver logged at their one-timer passes): COVER113 as written was on at 3% of the passes (no receiver within 60 of
+  its slot spot); the box widened (70 across, 125 out) 4%, a median 81 from him; while their carrier was in the zone no
+  receiver was in the box 64% of the time (he arrives just before the pass) and the skater was about 75 from him
+  when one was. Picking him up from centre ice ("early"): on at 14%, still 83 from him, and 2.00 +- 0.51 goals a game
+  worse (the carrier left alone). So covering the receiver has not been tested yet: the bot does not get there.
+  Open: which of its skaters is nearest him (B gives the one nearest the puck), and going with him from the entry.
+- SKILL112 (the page's sliders and box): the check chosen by the weights (plain C into a carrier 2+ points heavier,
+  else CB; before, always CB), the share chosen right; the goalie played well or in one of four poor ways, by share,
+  breakaways apart. Not measured for strength.
+- GENS Bot 114 (the default, the user): wary after a person in goal stops two of its close shots, a trick on 15% of
+  attacks: the swerve across the slot and a flip to the far side (the user's own move), or the one-timer pass offered
+  freely. Against 112, 54 pairs: +0.31 +- 0.22 goals a game. Against 112's goalie the swerve scored 1 of 66, the pass
+  0 of 36, its usual close shot 39 of 557. At 40% with an early wrist shot among the tricks (0 of 24): -0.46 +- 0.59;
+  without it +1.50 +- 0.30 on 12 pairs and -0.08 +- 0.31 on 12 more.

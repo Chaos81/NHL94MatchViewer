@@ -901,6 +901,13 @@ class Bot:
         self.w_trick, self.w_rolled = None, False
         if version in (113, 114):
             self.gk112 = True
+        if version == 113 and _os.environ.get("NHL94_COVER_FIRST"):     # the play-outs' "cover first" as whole games
+            self.cover_cfg["mate"] = None
+            self.gk_cfg["yield"] = 50
+            if _os.environ["NHL94_COVER_FIRST"] == "wide":              # 16 games: the cover on at 3% of their one-timer
+                self.cover_cfg.update(wide=(70, 125), off=6, burst=25)  # passes (no receiver within 60 of the slot spot)
+            if _os.environ["NHL94_COVER_FIRST"] == "early":             # wide: still on at 4%, no receiver in the box on 64% of
+                self.cover_cfg.update(wide=(95, 190), off=6, burst=25, zone=330)   # the zone's samples, 75 from him when one was
         if version in (111, 112, 113, 114):
             version = 110
         self.nn105 = version == 105                 # 105: 103 following people's goals frame by frame (NN105)
@@ -1035,6 +1042,15 @@ class Bot:
             return []
         if self.ps and P[me]["pos"] == 0 and owner != me:
             return self.ps_goalie(P, me)
+        if self.cover113 and owner in self.theirs and self.frame % 10 == 0 and _os.environ.get("NHL94_COVER_LOG"):
+            gk0 = next((k for k in self.mine if P[k]["pos"] == 0), None)     # (a trial's count: what the bot is doing
+            if gk0 is not None:                                              # while their carrier is in our zone)
+                ny0 = NET_Y if P[gk0]["y"] > 0 else -NET_Y
+                out0 = abs(ny0 - P[owner]["y"])
+                if out0 < 178:
+                    rk = self.receiver(P, owner, ny0, self.cover_cfg)
+                    self.note("dz", gk=me == gk0, cover=getattr(self, "cover_f", -9) == self.frame - 1, rec=rk is not None,
+                              out=round(out0), dr=round(math.hypot(P[rk]["x"] - P[me]["x"], P[rk]["y"] - P[me]["y"])) if rk is not None else None)
         if self.gk112 and not self.ps:
             gplay = self.goalie112(P, me, owner)
             if gplay is not None:
@@ -1195,9 +1211,7 @@ class Bot:
                             break
             if threat and G.get("yield") and out > G["yield"]:
                 V = self.cover_cfg
-                sx, sy = 0.0, ny - sn * V["front"]
-                if any(k != owner and P[k]["pos"] not in (0, 0xFF)
-                       and math.hypot(P[k]["x"] - sx, P[k]["y"] - sy) < V["slot"] for k in self.theirs):
+                if self.receiver(P, owner, ny, V) is not None:
                     threat = False
                     self.gk_on = -999               # (and out of the goal if in it)
             if not threat and G.get("pt_zone") and out <= G["pt_zone"]:
@@ -1270,6 +1284,19 @@ class Bot:
         if math.hypot(tx - m["x"], ty - m["y"]) <= PENSHOT["tol"]:
             return []
         return pad(dir_to(tx - m["x"], ty - m["y"]))
+
+    def receiver(self, P, owner, ny, V):
+        """The one-timer's likely receiver for COVER113: theirs (not the carrier) within "slot" of the spot "front"
+        out from our net at ny; with "wide" (across, out), the one nearest the net within that box instead."""
+        sn = 1 if ny > 0 else -1
+        if V.get("wide"):
+            rs = [(abs(ny - P[k]["y"]), k) for k in self.theirs if k != owner and P[k]["pos"] not in (0, 0xFF)
+                  and abs(P[k]["x"]) <= V["wide"][0] and abs(ny - P[k]["y"]) <= V["wide"][1]]
+        else:
+            sx, sy = 0.0, ny - sn * V["front"]
+            rs = [(math.hypot(P[k]["x"] - sx, P[k]["y"] - sy), k) for k in self.theirs if k != owner and P[k]["pos"] not in (0, 0xFF)]
+            rs = [r for r in rs if r[0] < V["slot"]]
+        return min(rs)[1] if rs else None
 
     def wise_watch(self, e, P):
         """Trial 114: a person in their goal stopping our shots from close in (WISE114)."""
@@ -2868,9 +2895,8 @@ class Bot:
             if self.cover113:
                 V = self.cover_cfg
                 if NET_Y + s * c["y"] < V["zone"] and m["pos"] not in (0, 0xFF):
-                    sx, sy = 0.0, -s * (NET_Y - V["front"])
-                    rs = [(math.hypot(P[k]["x"] - sx, P[k]["y"] - sy), k) for k in self.theirs if k != owner and P[k]["pos"] not in (0, 0xFF)]
-                    rs = [r for r in rs if r[0] < V["slot"]]
+                    rk = self.receiver(P, owner, -s * NET_Y, V)
+                    rs = [(0, rk)] if rk is not None else []
                     d_mate = min((math.hypot(P[k]["x"] - c["x"], P[k]["y"] - c["y"]) for k in self.mine
                                   if k != me and P[k]["pos"] not in (0, 0xFF)), default=999)
                     if rs and (V["mate"] is None or d_mate < V["mate"]):
@@ -2883,6 +2909,8 @@ class Bot:
                         self.cover_f = self.frame
                         gx, gy = px - m["x"], py - m["y"]
                         gd = math.hypot(gx, gy)
+                        if self.frame % 5 == 0 and _os.environ.get("NHL94_COVER_LOG"):
+                            self.note("cover at", d=round(math.hypot(a["x"] - m["x"], a["y"] - m["y"])))
                         if gd < V["there"]:
                             return []
                         if gd > V["burst"] and self.frame - getattr(self, "cover_c", -999) >= 30:
