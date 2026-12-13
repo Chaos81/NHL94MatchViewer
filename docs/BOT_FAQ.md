@@ -65,7 +65,7 @@ browser remembers it.
 
 **Can I choose how the bot plays?**
 Yes. On the Genesis the Bot menu offers the current version and recent ones ("GENS Bot 114" and so on); or add `?v=`
-and a version number to the page's address (for example `?v=97`). Newer versions aren't always stronger: each tries one idea.
+and a version number to the page's address (for example `?v=108`; versions from 102 up). Newer versions aren't always stronger: each tries one idea.
 GENS Bot 114, the default, is GENS Bot 112 that notices a person in goal: once you have taken your goalie and stopped two of its shots from close in, it plays a trick on about one attack in seven: a late swerve across the slot with the puck flipped to the far side, or a pass for a one-timer. GENS Bot 112 takes its own goalie when you come in on its net, as people do with the Goalie option on
 Manual (it holds B until it has him, stands him out on the line to the puck, and goes back to a skater afterwards):
 against the bot before it, it gave up about 40% fewer goals. With the Goalie option on Auto the game won't hand him over: the bot tries for under a second, then plays on as GENS Bot 110 for a while.
