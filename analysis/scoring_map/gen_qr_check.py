@@ -18,6 +18,12 @@ screen. RAM $FFE000-$FFE503. Hooks: NHL '94 ROM $9508, NHL '95 $9269A. The syste
   pregame ROM OUT                NHL '94, a playoff game's end.state: Exit Game and on to the next game's menu
   buttons ROM OUT                what A / B / C / START do on the after-game Player Stats page (a retail control)
   report OUT                     OUT/results.json in short
+  census ROM OUT.jsonl GAMES [FIRST] [--pen=V --lines=V --perlen=V --mode=V --setw=ADDR:V,.. --holdb=ADDR:V,..
+        --prefill=GOALS,PENALTIES --teams=H,A]   (2026-12-12, round 2: the web page's "a summary was cut" note)
+        computer games to the menu after the game; the scoring summary's count, the goals by period, the score, the
+        penalty summary's count and the teams' penalties words at the end, and every change of them on the way with
+        PenBuf (calls waiting). --prefill starts the logs nearly full with made-up entries (the limits, in play)
+  census-report OUT.jsonl ...    each game where a pair differs, with the events behind it; what the sample holds
 
 One emulator a process. python gen_qr_check.py MODE ROM OUT ..."""
 import ctypes as C
@@ -1401,6 +1407,450 @@ def stress(rom, out):
     return res
 
 
+# ---------------------------------------------------------------------------------------------- the summaries' counts
+# (2026-12-12, second round: the web page's "a summary was cut" note compares the scoring summary's count with the
+# goals by period and the penalty summary's count with the teams' penalties words)
+T_NAMES = ("goal_log", "pen_log", "pens_h", "pens_a", "pim_h", "pim_a", "score_h", "score_a", "perg_h", "perg_a",
+           "pshots_h", "pshots_a", "psgoals_h", "psgoals_a")
+PENBUF = {"NHL 94": 0xC3A4, "NHL 95": 0xBFCE}
+SEED = {"NHL 94": 0xD066, "NHL 95": 0xCC6A}
+GOAL_CAP, PEN_CAP = 0x168, 0xEC                       # the game's own limits (collide94 / goal95, penalty94 / penalty95)
+
+
+class Track:
+    """The counts the note compares, read every frame; every change kept as an event (never a state)."""
+    def __init__(self, e, S):
+        import numpy as np
+        self.e, self.S, self.events, self.last, self.buf, self.gsp = e, S, [], None, [], None
+        self.pb = PENBUF[S.name]
+        self.dp = 0xC300 if S is Sys94 else 0xBF06      # DelayedPen's first byte / NHL '95 sflags9: bits 1, 2 a team's
+        self.ram = np.frombuffer(e.ram, np.uint8)       # call waiting for the whistle
+        self.rows = [(b + off + np.arange(26)) ^ 1 for off in (S.B1, S.B2) for b in (S.H, S.A)]   # b1 h, a; b2 h, a
+        self.chk = None
+
+    def checks(self):
+        return [self.e.w(self.S.H + 0x10), self.e.w(self.S.A + 0x10)], [self.ram[ix].copy() for ix in self.rows]
+
+    def snap(self):
+        e, S = self.e, self.S
+        w = e.w
+        return (w(S.SCORSUM), w(S.PENSUM), w(S.H + 6), w(S.A + 6), w(S.H + 8), w(S.A + 8), w(S.H + 0xC), w(S.A + 0xC),
+                sum(w(S.H + S.PERG + 2 * p) for p in range(4)), sum(w(S.A + S.PERG + 2 * p) for p in range(4)),
+                w(S.H + S.PERG + 0x1E), w(S.A + S.PERG + 0x1E), w(S.H + S.PERG + 0x20), w(S.A + S.PERG + 0x20))
+
+    def penbuf(self):
+        """PenBuf: (code, record, not yet logged) per entry (the game's own calls and stoppages waiting)."""
+        out = []
+        for i in range(32):
+            v = self.e.w(self.pb + 2 * i)
+            if not v:
+                break
+            out.append([v >> 8, v & 0x7F, v >> 7 & 1])
+        return out
+
+    def step(self, frame):
+        e, S = self.e, self.S
+        now, buf, gsp = self.snap(), self.penbuf(), e.w(S.GSP)
+        if self.last is None:
+            self.last, self.buf, self.gsp, self.chk = now, buf, gsp, self.checks()
+            return
+        ev = {}
+        if now != self.last:
+            ev["ch"] = {T_NAMES[i]: [self.last[i], now[i]] for i in range(len(now)) if now[i] != self.last[i]}
+            if now[0] != self.last[0] and 6 <= now[0] <= GOAL_CAP:
+                a = S.SCORSUM + 2 + now[0] - 6
+                ev["goal_entry"] = bytes(e.b(a + i) for i in range(6)).hex()
+            if now[1] != self.last[1] and 4 <= now[1] <= PEN_CAP:
+                ev["pen_entries"] = [bytes(e.b(S.PENSUM + 2 + k + i) for i in range(4)).hex()
+                                     for k in range(max(self.last[1], 0), now[1], 4)]
+            if now[1] == self.last[1] and (now[2] != self.last[2] or now[3] != self.last[3]):
+                ev["slot_past_count"] = bytes(e.b(S.PENSUM + 2 + now[1] + i) for i in range(4)).hex()
+        new = [x for x in buf if x[0] >= 0x10 and x[:2] not in [y[:2] for y in self.buf]]
+        if new:
+            ev["called"] = new
+        words, rows = self.checks()
+        if self.chk is not None and (words != self.chk[0] or any((a != b).any() for a, b in zip(rows, self.chk[1]))):
+            ev["chk"] = dict(words=[words[i] - self.chk[0][i] for i in (0, 1)],
+                             who=[[[int(i), int(a[i]) - int(b[i])] for i in (a != b).nonzero()[0]] for a, b in zip(rows, self.chk[1])],
+                             ice=[[e.b(S.BASE + S.SZ * k + 0x66), e.b(S.BASE + S.SZ * k + 0x35)] for k in range(12)],
+                             stopped=e.b(0xC2EA if S is Sys94 else 0xBEF0) & 1)     # gmode bit 0: play is stopped
+        self.chk = (words, rows)
+        dp = e.b(self.dp) & 6
+        if gsp != self.gsp:
+            ev["gsp"] = [self.gsp, gsp]
+        if ev:
+            ev.update(f=frame, p=gsp, c=e.w(S.CLOCK), buf=buf, dp=dp)
+            self.events.append(ev)
+        self.last, self.buf, self.gsp = now, buf, gsp
+
+    def final(self, rom):
+        e, S = self.e, self.S
+        goals, pens = summaries(e, S)
+        out = dict(zip(T_NAMES, self.snap()))
+        out.update(gsp=e.w(S.GSP), clock=e.w(S.CLOCK), ids=list(S.ids(e)),
+                   goal_entries=[g["raw"] for g in goals], pen_entries=[p["raw"] for p in pens],
+                   perg=[[e.w(b + S.PERG + 2 * p) for p in range(4)] for b in (S.H, S.A)],
+                   checks=[e.w(S.H + 0x10), e.w(S.A + 0x10)],
+                   b1=[bytes(e.b(b + S.B1 + i) for i in range(26)).hex() for b in (S.H, S.A)],
+                   b2=[bytes(e.b(b + S.B2 + i) for i in range(26)).hex() for b in (S.H, S.A)])
+        return out
+
+
+def poke_list(arg):
+    """'D056:2,F080:1' -> [(0xD056, 2), (0xF080, 1)] (words)."""
+    return [(int(a, 16), int(v, 0)) for a, v in (x.split(":") for x in arg.split(",") if x)]
+
+
+def prefill(e, S, goals, pens):
+    """Made-up entries so the logs start nearly full (the limits, in play): period 1, 0:01, home."""
+    for k in range(goals):
+        for i, v in enumerate((0, 1, 2, 1, 0xFF, 0xFF)):
+            e.setb(S.SCORSUM + 2 + 6 * k + i, v)
+    for k in range(pens):
+        for i, v in enumerate((0, 1, 0x1E, 1)):
+            e.setb(S.PENSUM + 2 + 4 * k + i, v)
+    if goals:
+        e.setw(S.SCORSUM, 6 * goals)
+    if pens:
+        e.setw(S.PENSUM, 4 * pens)
+
+
+def census94(rom, n, out, opt):
+    import gen_ot_check as G
+    S = Sys94
+    e = Emu(rom)
+    G.to_setup(e, out)
+    sets = [(0xD050, opt.get("perlen", 0)), (0xD056, opt.get("pen", 2)), (0xD058, opt.get("lines", n & 1))]
+    if opt.get("mode") is not None:
+        sets.append((G.PLAYMODE, opt["mode"]))
+    sets += opt.get("setw", [])
+    for a, v in sets:
+        e.setw(a, v)
+    if not G.into_play(e):
+        return dict(game=n, error="never reached play")
+    for a, v in opt.get("setw", []):                    # options held in RAM: set again once play has begun
+        e.setw(a, v)
+    seed = (0x2545F491 * (n + 1)) & 0xFFFFFFFF or 1
+    e.setl(SEED[S.name], seed)
+    pads, ids = (e.w(S.CONT1), e.w(S.CONT2)), S.ids(e)
+    if opt.get("prefill"):
+        prefill(e, S, *opt["prefill"])
+    tr = Track(e, S)
+    frame, still, last, top, ended = 0, 0, None, 0, False
+    shootout, so_key, so_clock, so_run, cut = None, None, None, False, False
+    while frame < 60 * 60 * 90:
+        ours = S.ids(e) == ids and not S.highlight(e)
+        so = ours and e.b(0xC2FA) & 1                    # gmode2 bit 0: a shootout (the season-shootout builds)
+        if so and not shootout:
+            shootout, so_clock = dict(frame=frame, before=dict(zip(T_NAMES, tr.snap())), attempts=[]), e.w(0xD454)
+        if so:
+            so_run = so_run or e.w(0xD454) != so_clock   # its clock has run: START would now open the pause menu
+            if (e.w(0xD578), e.w(0xD594)) != so_key:
+                so_key = (e.w(0xD578), e.w(0xD594))
+                shootout["attempts"].append(dict(round=so_key[0], team="home" if so_key[1] == 0 else "away",
+                                                 goals_before=[e.w(0xD574), e.w(0xD576)]))
+        if shootout and ours and not so and "after" not in shootout:
+            shootout.update(after=dict(zip(T_NAMES, tr.snap())), shootout_goals=[e.w(0xD574), e.w(0xD576)], end_frame=frame)
+        if opt.get("otcut") and not cut and ours and e.w(S.GSP) == 3 and S.in_play(e) and 5 < e.w(S.CLOCK) < 590 and not so:
+            e.setw(S.CLOCK, 3)                           # the overtime cut short (a tie goes on to the shootout)
+            cut = True
+        if frame % 60 == 0:
+            c = e.w(S.CLOCK)
+            if ours and S.in_play(e) and c > 2:
+                pads_off(e, S)
+            elif ours and c <= 2:
+                e.setw(S.CONT1, pads[0])
+                e.setw(S.CONT2, pads[1])
+            still = still + 1 if c == last else 0
+            last = c
+            for a, v in opt.get("holdb", []):
+                e.setb(a, v)
+        if ours:
+            tr.step(frame)
+            g = e.w(S.GSP)
+            if g > top:
+                top = g
+                if g >= 4:
+                    ended = True
+                    break
+        e.run(1, hold=["START"] if still >= 8 and frame % 60 < 2 and not (so and so_run) else [])
+        frame += 1
+        if frame % 6000 == 0:
+            lowload.breathe()
+    at_end = tr.final(rom)
+    at_end["shootout"] = shootout
+    at_end["ot_cut"] = cut
+    e.run(300)
+    later = tr.final(rom) if S.ids(e) == ids and not S.highlight(e) else None
+    if later:
+        later.update(shootout=shootout, ot_cut=cut)
+    return dict(game=n, rom=Path(rom).name, system=S.name, seed=seed, frames=frame, ended=ended, pads=list(pads),
+                options={f"${a:04X}": e.w(a) for a, _ in sets}, prefill=opt.get("prefill"),
+                end=at_end, same_300_frames_later=None if later is None else later == at_end,
+                later_differs={k: [at_end[k], later[k]] for k in at_end if later and later[k] != at_end[k]}, events=tr.events)
+
+
+def census95(rom, n, out, opt):
+    import gen95_lines95_check as L
+    S = Sys95
+    home, away = (3 * n) % 26, (7 * n + 5) % 26
+    if away == home:
+        away = (away + 1) % 26
+    if opt.get("teams"):
+        home, away = opt["teams"]
+    e = L.start(rom, home, away, opt.get("lines", 1), penalties=opt.get("pen", 1), plen=opt.get("perlen", 0),
+                mode=opt.get("mode"))
+    for a, v in opt.get("setw", []):
+        e.setw(a, v)
+    seed = (0x2545F491 * (n + 1)) & 0xFFFFFFFF or 1
+    e.setl(SEED[S.name], seed)
+    pads, ids = (e.w(S.CONT1), e.w(S.CONT2)), S.ids(e)
+    setup = [e.b(L.SETUP + i) for i in range(10)]
+    if opt.get("prefill"):
+        prefill(e, S, *opt["prefill"])
+    tr = Track(e, S)
+    f, still, lastc, seen, ended, shootout, so_key, cut = 0, 0, None, set(), False, None, None, False
+    while f < 60 * 60 * 90:
+        menu = e.b(S.SF12) & 1
+        if f % 10 == 0:
+            c = e.w(S.CLOCK)
+            if c > 2 and not menu:
+                pads_off(e, S)
+            else:
+                e.setw(S.CONT1, pads[0])
+                e.setw(S.CONT2, pads[1])
+            if f % 60 == 0:
+                for a, v in opt.get("holdb", []):
+                    e.setb(a, v)
+        tr.step(f)
+        e.run(1)
+        f += 1
+        g = e.w(S.GSP)
+        if menu and g >= 1 and g not in seen:
+            seen.add(g)
+            if g >= 4:
+                ended = True
+                break
+            e.run(400)
+            for _ in range(40):                          # Resume Game
+                if not e.b(S.SF12) & 1:
+                    break
+                L.press(e, "C")
+                e.run(60)
+        so = e.b(0xBF00) & 1                             # gmode2 bit 0: a shootout (the season-shootout builds)
+        if opt.get("otcut") and not cut and e.w(S.GSP) == 3 and not menu and not so and e.w(S.CLOCK) > 5 and S.in_play(e):
+            e.setw(S.CLOCK, 3)
+            cut = True
+        if so and not shootout:
+            shootout = dict(frame=f, before=dict(zip(T_NAMES, tr.snap())), attempts=[])
+        if so and (e.w(0xD184), e.w(0xD1A0)) != so_key:
+            so_key = (e.w(0xD184), e.w(0xD1A0))
+            shootout["attempts"].append(dict(round=so_key[0], team="home" if so_key[1] == 0 else "away",
+                                             goals_before=[e.w(0xD180), e.w(0xD182)]))
+        if shootout and not so and "after" not in shootout:
+            shootout.update(after=dict(zip(T_NAMES, tr.snap())), shootout_goals=[e.w(0xD180), e.w(0xD182)], end_frame=f)
+        c = (e.w(S.CLOCK), e.w(S.BASE + 14 * S.SZ), e.w(S.BASE + 14 * S.SZ + 0x14)) if so else e.w(S.CLOCK)
+        still = still + 1 if c == lastc else 0
+        lastc = c
+        if still and still % (300 if so else 900) == 0:
+            L.press(e, "START")
+        if f % 6000 == 0:
+            lowload.breathe()
+    tr.step(f)
+    at_end = tr.final(rom)
+    at_end.update(shootout=shootout, ot_cut=cut)
+    e.run(400)
+    later = tr.final(rom)
+    later.update(shootout=shootout, ot_cut=cut)
+    return dict(game=n, rom=Path(rom).name, system=S.name, seed=seed, frames=f, ended=ended, pads=list(pads),
+                options=dict(setup_rows=setup, teams=[home, away]), prefill=opt.get("prefill"),
+                end=at_end, same_400_frames_later=later == at_end,
+                later_differs={k: [at_end[k], later[k]] for k in at_end if later[k] != at_end[k]}, events=tr.events)
+
+
+def census(rom, out, games, first, args):
+    """census ROM OUT.jsonl GAMES [FIRST] [--pen=V] [--lines=V] [--perlen=V] [--mode=V] [--setw=ADDR:V,...]
+    [--holdb=ADDR:V,...] [--prefill=GOALS,PENALTIES] [--teams=H,A]: computer games to their end (the menu after the
+    game), one JSON line a game: the counts at the end and every change of them on the way (Track)."""
+    data = Path(rom).read_bytes()
+    S = system(data)
+    opt = {}
+    for a in args:
+        k, _, v = a.lstrip("-").partition("=")
+        if k in ("setw", "holdb"):
+            opt[k] = poke_list(v)
+        elif k in ("prefill", "teams"):
+            opt[k] = [int(x) for x in v.split(",")]
+        else:
+            opt[k] = int(v, 0) if v else 1
+    boot = out.parent / "_boot"
+    boot.mkdir(exist_ok=True)
+    for n in range(first, first + games):
+        r = (census94 if S is Sys94 else census95)(rom, n, boot, opt)
+        r["crc"] = f"{zlib.crc32(data):08X}"
+        with open(out, "a") as fo:
+            fo.write(json.dumps(r) + "\n")
+        en = r.get("end") or {}
+        print(n, r.get("error") or f"frames {r['frames']} ended {r['ended']} gsp {en['gsp']} score {en['score_h']}-{en['score_a']} "
+              f"goal log {en['goal_log'] // 6} perg {en['perg_h'] + en['perg_a']} pen log {en['pen_log'] // 4} "
+              f"pens {en['pens_h']}+{en['pens_a']}", flush=True)
+        lowload.breathe()
+
+
+def rule_name(code):
+    from gen_ref_cvc import RULES
+    return RULES.get(code & 0x7F, f"${code & 0x7F:02X}")
+
+
+def entry_text(raw, kind):
+    b = bytes.fromhex(raw)
+    when = b[0] << 8 | b[1]
+    t = f"P{(when >> 14) + 1} {(when & 0x3FFF) // 60}:{(when & 0x3FFF) % 60:02d} {'away' if b[2] & 0x80 else 'home'}"
+    if kind == "pen":
+        return f"{t} {rule_name(b[2])} place {b[3]}"
+    return f"{t} strength code {b[2] & 0x7F} scorer {b[3]}"
+
+
+def census_report(paths):
+    """census-report OUT.jsonl ...: per file, the three comparisons at every game's end, each game where a pair
+    differs with the events behind it, and what the sample holds (overtime goals, penalty shots, calls waiting at a
+    goal or a period's end and what became of them, entries at one time on both teams)."""
+    for path in paths:
+        R = [json.loads(x) for x in open(path) if x.strip()]
+        bad = [r for r in R if r.get("error") or not r.get("ended")]
+        R = [r for r in R if not r.get("error") and r.get("ended")]
+        print(f"=== {Path(path).name}: {len(R)} games to their end" + (f", {len(bad)} not ({[b.get('game') for b in bad]})" if bad else "")
+              + (f" | {R[0]['rom']} CRC {R[0].get('crc')} {R[0]['system']} options {R[0]['options']}" if R else ""))
+        tot = dict(goals=0, pens=0, ot_games=0, ot_goals=0, pshots=0, psgoals=0, coincident=0, goal_with_call=0,
+                   period_end_call=0, late_pens=0, diff_games=0, unstable=0)
+        kinds, fate_goal, fate_period, minutes, chk_pat, chk_seen = {}, [], [], {}, {}, {}
+        for r in R:
+            en, pf = r["end"], r.get("prefill") or [0, 0]
+            g_log, p_log = en["goal_log"] // 6, en["pen_log"] // 4
+            perg, score = en["perg_h"] + en["perg_a"], en["score_h"] + en["score_a"]
+            ph = sum(1 for x in en["pen_entries"][pf[1]:] if not bytes.fromhex(x)[2] & 0x80)
+            pa = sum(1 for x in en["pen_entries"][pf[1]:] if bytes.fromhex(x)[2] & 0x80)
+            gh = sum(1 for x in en["goal_entries"][pf[0]:] if not bytes.fromhex(x)[2] & 0x80)
+            ga = sum(1 for x in en["goal_entries"][pf[0]:] if bytes.fromhex(x)[2] & 0x80)
+            pairs = {"goal log / goals by period": (g_log - pf[0], perg), "goals by period / score": (perg, score),
+                     "pen log / penalties words": (p_log - pf[1], en["pens_h"] + en["pens_a"]),
+                     "pen log home / home word": (ph, en["pens_h"]), "pen log away / away word": (pa, en["pens_a"]),
+                     "goal log home / home score": (gh, en["score_h"]), "goal log away / away score": (ga, en["score_a"])}
+            diff = {k: v for k, v in pairs.items() if v[0] != v[1]}
+            tot["goals"] += score
+            tot["pens"] += en["pens_h"] + en["pens_a"]
+            ot = [x for x in en["goal_entries"][pf[0]:] if bytes.fromhex(x)[0] >> 6 >= 3]
+            tot["ot_goals"] += len(ot)
+            tot["ot_games"] += any((ev.get("gsp") or [0, 0])[1] == 3 for ev in r["events"])
+            tot["pshots"] += en["pshots_h"] + en["pshots_a"]
+            tot["psgoals"] += en["psgoals_h"] + en["psgoals_a"]
+            if set(r.get("later_differs") or {}) - {"clock"}:      # (the clock is cleared after an overtime goal)
+                tot["unstable"] += 1
+                print(f"  game {r['game']}: changed in the frames after the end: {r.get('later_differs')}")
+            times = {}
+            for x in en["pen_entries"][pf[1]:]:
+                b = bytes.fromhex(x)
+                times.setdefault(x[:4], set()).add(b[2] >> 7)
+                kinds[rule_name(b[2])] = kinds.get(rule_name(b[2]), 0) + 1
+                if (b[0] << 8 | b[1]) & 0x3FFF >= 295:
+                    tot["late_pens"] += 1
+            tot["coincident"] += sum(1 for v in times.values() if len(v) == 2)
+            evs = r["events"]
+            for i, ev in enumerate(evs):
+                ch = ev.get("ch") or {}
+                for side in "ha":                           # minutes a logged entry carries: the PIM word's step
+                    if f"pim_{side}" in ch and ev.get("pen_entries") and len(ev["pen_entries"]) == 1:
+                        code = bytes.fromhex(ev["pen_entries"][0])[2] & 0x7F
+                        minutes.setdefault(rule_name(code), set()).add(ch[f"pim_{side}"][1] - ch[f"pim_{side}"][0])
+                wait = [b for b in ev["buf"] if 0x10 <= b[0] < 0x2E]
+                if ("score_h" in ch or "score_a" in ch) and ev.get("dp"):
+                    tot["goal_with_delayed_flag"] = tot.get("goal_with_delayed_flag", 0) + 1
+                    scorer = "home" if "score_h" in ch else "away"
+                    after_dp = [x for e2 in evs[i + 1:] if e2["f"] - ev["f"] <= 1500 for x in e2.get("pen_entries", [])]
+                    fate_goal.append(f"game {r['game']} P{ev['p'] + 1} clock {ev['c']}: {scorer} goal with a delayed call's flag up "
+                                     f"(bits {ev['dp']:#x}: 2 home, 4 away) -> logged in the next 1500 frames: "
+                                     + (", ".join(entry_text(x, "pen") for x in after_dp) or "nothing"))
+                if "gsp" in ev and ev.get("dp"):
+                    tot["period_end_delayed_flag"] = tot.get("period_end_delayed_flag", 0) + 1
+                    after_dp = [x for e2 in evs[i + 1:] if e2["f"] - ev["f"] <= 1500 for x in e2.get("pen_entries", [])]
+                    fate_period.append(f"game {r['game']} period {ev['gsp'][0] + 1} ended with a delayed call's flag up (bits {ev['dp']:#x}) "
+                                       f"-> logged in the next 1500 frames: " + (", ".join(entry_text(x, "pen") for x in after_dp) or "nothing"))
+                if "chk" in ev:
+                    k = ev["chk"]
+                    pat = (tuple(k["words"]), tuple(tuple(d for _, d in w) for w in k["who"]), k.get("stopped"))
+                    chk_pat[pat] = chk_pat.get(pat, 0) + 1
+                    if pat not in chk_seen:
+                        chk_seen[pat] = f"game {r['game']} frame {ev['f']} P{ev['p'] + 1} clock {ev['c']}: {k}"
+                for b in ev.get("called", []):              # codes $2E-$3C: the penalty-shot forms (minutes $FF)
+                    if b[0] >= 0x2E:
+                        tot["ps_calls"] = tot.get("ps_calls", 0) + 1
+                        nxt = {}
+                        for e2 in evs[i:]:
+                            if e2["f"] - ev["f"] <= 3000:
+                                for k, v in (e2.get("ch") or {}).items():
+                                    nxt[k] = [nxt.get(k, v)[0], v[1]]
+                        fate_goal.append(f"game {r['game']} P{ev['p'] + 1} clock {ev['c']}: penalty-shot call ${b[0]:02X} on "
+                                         f"{'away' if b[1] >= 6 else 'home'} -> changes in the next 3000 frames: {nxt}")
+                after = [x for e2 in evs[i + 1:] if e2["f"] - ev["f"] <= 1500 for x in e2.get("pen_entries", [])]
+                if ("score_h" in ch or "score_a" in ch) and wait:
+                    tot["goal_with_call"] += 1
+                    scorer = "home" if "score_h" in ch else "away"
+                    fate_goal.append(f"game {r['game']} P{ev['p'] + 1} clock {ev['c']}: {scorer} goal with "
+                                     + ", ".join(f"{rule_name(b[0])} on {'away' if b[1] >= 6 else 'home'}" for b in wait)
+                                     + " waiting -> logged in the next 1500 frames: "
+                                     + (", ".join(entry_text(x, "pen") for x in after) or "nothing"))
+                if "gsp" in ev and wait:
+                    tot["period_end_call"] += 1
+                    fate_period.append(f"game {r['game']} period {ev['gsp'][0] + 1} ended with "
+                                       + ", ".join(f"{rule_name(b[0])} on {'away' if b[1] >= 6 else 'home'}" for b in wait)
+                                       + " waiting -> logged in the next 1500 frames: "
+                                       + (", ".join(entry_text(x, "pen") for x in after) or "nothing"))
+            if en.get("shootout"):
+                so = en["shootout"]
+                print(f"  SHOOTOUT game {r['game']}: {len(so['attempts'])} attempts, shootout goals {so.get('shootout_goals')}; before it "
+                      f"{ {k: so['before'][k] for k in ('goal_log', 'score_h', 'score_a', 'perg_h', 'perg_a', 'pen_log', 'pens_h', 'pens_a')} }; "
+                      f"after it { {k: (so.get('after') or {}).get(k) for k in ('goal_log', 'score_h', 'score_a', 'perg_h', 'perg_a', 'pen_log', 'pens_h', 'pens_a')} }; "
+                      f"at the end goal log {g_log}, goals by period {perg}, score {en['score_h']}-{en['score_a']}")
+            if diff:
+                tot["diff_games"] += 1
+                print(f"  DIFFERS game {r['game']} (seed {r['seed']:08X}, gsp {en['gsp']}, score {en['score_h']}-{en['score_a']}): "
+                      + "; ".join(f"{k} {v[0]} / {v[1]}" for k, v in diff.items()))
+                for ev in evs:
+                    ch = ev.get("ch") or {}
+                    odd = (("pens_h" in ch or "pens_a" in ch) and "pen_log" not in ch) or ("pen_log" in ch and not ("pens_h" in ch or "pens_a" in ch)) \
+                        or (("perg_h" in ch or "perg_a" in ch) != ("goal_log" in ch)) or (("score_h" in ch or "score_a" in ch) != ("perg_h" in ch or "perg_a" in ch))
+                    if odd:
+                        print(f"     frame {ev['f']} P{ev['p'] + 1} clock {ev['c']}: {ch}"
+                              + (f" goal entry {entry_text(ev['goal_entry'], 'goal')}" if ev.get("goal_entry") else "")
+                              + (f" pen entries {[entry_text(x, 'pen') for x in ev['pen_entries']]}" if ev.get("pen_entries") else "")
+                              + (f" slot past the count {entry_text(ev['slot_past_count'], 'pen')}" if ev.get("slot_past_count") else "")
+                              + f" PenBuf {ev['buf']}")
+        print("  totals:", json.dumps(tot))
+        print("  penalties by rule:", json.dumps(dict(sorted(kinds.items(), key=lambda kv: -kv[1]))))
+        print("  minutes by rule (the PIM word's step at a single entry):", {k: sorted(v) for k, v in minutes.items()})
+        for line in fate_goal + fate_period:
+            print("   ", line)
+        if R and "stats" in R[0]["rom"] or R and R[0]["system"]:
+            rel = dict(b1_sum_is_own_checks=0, b2_sum_is_own_checks=0, b2_sum_is_other_checks=0, b1_is_pim=0, games=0, pim_games=0)
+            for r in R:
+                en, pf = r["end"], r.get("prefill") or [0, 0]
+                if pf != [0, 0]:
+                    continue
+                rel["games"] += 1
+                b1 = [bytes.fromhex(x) for x in en["b1"]]
+                b2 = [bytes.fromhex(x) for x in en["b2"]]
+                rel["b1_sum_is_own_checks"] += [sum(b1[0]), sum(b1[1])] == en["checks"]
+                rel["b2_sum_is_own_checks"] += [sum(b2[0]), sum(b2[1])] == en["checks"]
+                rel["b2_sum_is_other_checks"] += [sum(b2[0]), sum(b2[1])] == en["checks"][::-1]
+                if en["pim_h"] + en["pim_a"]:
+                    rel["pim_games"] += 1
+                    rel["b1_is_pim"] += [sum(b1[0]), sum(b1[1])] == [en["pim_h"], en["pim_a"]]
+            print("  per-player bytes:", json.dumps(rel))
+            print("  check events (team checks words' steps home, away; steps in +B1 home, away, +B2 home, away): count, first seen")
+            for pat, n in sorted(chk_pat.items(), key=lambda kv: -kv[1]):
+                print(f"     {n:5d} x words {pat[0]} rows {pat[1]} play stopped (gmode bit 0) {pat[2]}   e.g. {chk_seen[pat]}")
+
+
 def write(out, name, res):
     p = out / name
     old = json.loads(p.read_text()) if p.exists() else {}
@@ -1411,6 +1861,17 @@ def write(out, name, res):
 def main():
     if sys.argv[1] == "report":
         report(Path(sys.argv[2]))
+        return
+    if sys.argv[1] == "census-report":
+        census_report(sys.argv[2:])
+        return
+    if sys.argv[1] == "census":
+        rest = sys.argv[4:]
+        nums = [a for a in rest if not a.startswith("--")]
+        Path(sys.argv[3]).parent.mkdir(parents=True, exist_ok=True)
+        lowload.gentle()
+        census(sys.argv[2], Path(sys.argv[3]), int(nums[0]), int(nums[1]) if len(nums) > 1 else 0,
+               [a for a in rest if a.startswith("--")])
         return
     mode, rom, out = sys.argv[1], sys.argv[2], Path(sys.argv[3])
     out.mkdir(parents=True, exist_ok=True)
