@@ -13642,3 +13642,28 @@ followed), each start played out 6 times a version, 220 frames. 24 games, 434 mo
   Wanted: the user's own presses doing it, from a recorded game, replayed as the attacker.
 - SNES Bot 8 (2026-12-13, the user's choice): SNES Bot 7 with people's one-timer pass (snes_bot `otp`, now on by
   default; `otp=0` in snes_bot_vs / snes_bot_run is SNES Bot 7). The page loads snes_ot_passes.json; one SNES bot there.
+
+## A learnt attacker and goalie for the end of a rush: tried, no result (2026-12-13)
+
+`gen_goalie_rl.py` (the user agreed to try machine learning on the side-to-side move). The environment is good: 440
+moments of GENS Bot 114 against itself (their carrier 50-130 from the goal line, coming in; 50 KB each compressed, one
+file), both pads driven directly, 3,850 frames a second in one process (44 rushes). The learning (PPO, two 64x64
+networks, goals the only reward, 800 rushes a round, 5 gentle workers) did not find the move:
+- attacker against the bot's goalie rule, 260 rounds: 5.4% of rushes scored at the start, 10.5% at the end; C on half
+  its steps, the puck lost after 67 frames;
+- the same from the 210 moments in alone (no Home skater within 45), C less likely at first: 3.8% -> 14.5%, flat from
+  round 185. Every goal: C from the rush's first step, a median 130 out, held 8-10 steps (a slapshot), the goalie a
+  median 32 off the puck across. Real or the test's (the pad is put on the goalie as the rush starts, wherever he
+  stands): not checked;
+- no C from over 55 out: flat at 4.7% for 80 rounds, stopped.
+The move as a script instead (`sweep`: to a spot off the middle, across at a depth, a tap of C once past the goalie; 150
+shapes x 120 rushes, the 8 best again x 360 against goalie rules). Two faulty versions first: the skater's speed carried
+him on to 5-12 from the goal line, into the goalie (the shot taken in 15% of rushes); the script now looks 45 frames
+ahead of his speed (the shot taken in 84-92%).
+- Against the bot's rule (14 out on the net-to-puck line): all shapes 2.3%, the best (40 out, C 12 past him) 3.6% of 360.
+- The goalie's lead for a carrier going sideways: 6 frames 2.3% (base 3.4% on the same 8 shapes), 12 frames 3.6%,
+  20 frames 11.1%. 8 out 6.5%; 8 out with lead 12 5.8%; 20 out 1.5%.
+- `take`: the goalie taken as the bot takes him (within 120 and 70 of the middle, coming in) rather than from the
+  start: 5.2% against 2.1% (12 shapes x 200); without the coming-in test the same 5.2%: that test is not the hole.
+So no version of the move I can script scores often on the bot's goalie, where the user says he scores easily: the
+script is not his move. Nothing changed in the bot. Wanted: his own presses from a recorded game.
