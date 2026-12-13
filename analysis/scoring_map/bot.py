@@ -796,9 +796,17 @@ PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, 
 # the stops outnumber the goals. Wary, each visit to the attacking zone is, "p" of the time, played with one trick:
 # "pass" (people's one-timer pass, OTPASS, offered more freely: "near" and "rate" times its limits, every frame),
 # "early" (the wrist shot from "early" out, before the goalie is set: out from, to, off the middle) or "side" (a
-# right-hander's breakaway deke to the other side; a left-hander plays "early").
-WISE114 = {"close": 75, "after": 30, "wait": 90, "stops": 2, "p": 0.15, "tricks": ("pass", "early", "side"),
-           "early": (50, 95, 55), "near": 1.6, "rate": 0.5}
+# right-hander's breakaway deke to the other side; a left-hander plays "early") or "swerve" (below).
+WISE114 = {"close": 75, "after": 30, "wait": 90, "stops": 2, "p": 0.15, "tricks": ("swerve", "swerve", "pass"),
+           "early": (50, 95, 55), "near": 1.6, "rate": 0.5,
+           # "swerve" (2026-12-12, the user's own answer to a goalie taken against his near-post deke): coming in at
+           # the near post ("out" from the goal line at most, "ax" off the middle between), a late swerve across the
+           # slot, then the puck flipped high into the side he is skating to; "past": how far beyond the middle
+           # before the shot, "frames" at most across, "ahead" the forward part of the swerve's direction
+           "swerve": {"out": 92, "ax": (8, 55), "past": 4, "frames": 26, "ahead": 0.0, "least": 22}}
+# (the first try swerved to 6 past the middle, up to 34 frames: the puck lost on all 4 before the shot; now "past" is
+# beyond their goalie, not the middle; from 75 out and 16 frames he was still short of the goalie at the shot on 6 of 7,
+# carried 30 on toward the net by his speed: now from 92 out, 26 frames at most, the shot no nearer than "least")
 # "p" was 0.4 in the first runs (12 pairs against 112: -0.46 +- 0.59 goals a game; the early shot 0 goals of 24, the pass
 # 2 of 34, its usual close shot 5 of 110); the user: with low frequency. NHL94_WISE_P sets it.
 if _os.environ.get("NHL94_WISE_P"):
@@ -1264,6 +1272,17 @@ class Bot:
         """Trial 114: wary of a person in goal, a trick on some visits to the attacking zone; None: the usual play."""
         W, m = WISE114, P[me]
         ax, ay = s * m["x"], s * m["y"]
+        out, S = NET_Y - ay, W["swerve"]
+        if self.phase == "swerve":
+            self.t += 1
+            d = self.sw_dir
+            gx = s * P[g]["x"] if g is not None else 0
+            if (ax - gx) * d >= S["past"] or self.t > S["frames"] or out < S["least"]:
+                self.phase, self.t = "wrist", 0
+                self.cross_aim = 1 if d * s > 0 else 7          # high, the way he is moving (61's cross-crease aim)
+                self.note("wrist start", ax=round(ax), ay=round(ay), wise="swerve", t=self.t)
+                return None
+            return pad(dir_to(s * d, s * S["ahead"]))
         if ay < 89:
             self.w_trick, self.w_rolled = None, False
             return None
@@ -1277,9 +1296,15 @@ class Bot:
             if self.w_trick:
                 self.note("wise trick", trick=self.w_trick, ax=round(ax), ay=round(ay))
         t = self.w_trick
+        if t == "swerve" and self.phase in ("carry", "free", "nn", "drive") and out <= S["out"] \
+                and S["ax"][0] <= abs(ax) <= S["ax"][1] and s * m["vy"] > 0.3:
+            self.w_trick = None
+            self.sw_dir = -1 if ax > 0 else 1               # across, to the far side
+            self.phase, self.t = "swerve", 0
+            self.note("wise swerve", ax=round(ax), ay=round(ay), gx=round(s * P[g]["x"]))
+            return pad(dir_to(s * self.sw_dir, s * S["ahead"]))
         if t is None or self.phase not in ("carry", "free", "nn"):
             return None
-        out = NET_Y - ay
         if t == "pass" and self.otp_on:
             cfg = self.otp_cfg
             self.otp_cfg = dict(cfg, near=cfg["near"] * W["near"], rate=cfg["rate"] * W["rate"], every=1)
