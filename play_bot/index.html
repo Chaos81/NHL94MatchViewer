@@ -107,7 +107,7 @@ const STYLE = { 110: "leaves its goalie to the computer", 109: "no EA Special", 
 // the bot's buttons -> RetroPad indexes on controller 2 (Genesis Plus GX: Genesis A = Y, B = B, C = A)
 const PAD = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 1, B: 0, C: 8 };
 // the SNES bot's buttons -> RetroPad (Snes9x: B 0, Y 1, A 8)
-const PAD_SNES = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 8, B: 0, Y: 1 };
+const PAD_SNES = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 8, B: 0, Y: 1, X: 9 };   // X: SNES Bot 7 takes its goalie
 const BOT_PLAYER = 1;                                                  // controller 2 (0-based)
 
 const $ = id => document.getElementById(id);
@@ -174,7 +174,7 @@ async function fillVersions() {
 }
 // The SNES bot (snes_bot.py) is its own bot, built on the Genesis one's version 99 with SNES additions (the one-timer
 // aim; SNES Bot 2: careful round the goalie; 3: the lane slapshot now and then, snes_bot.py): one choice, named for itself, so the same number doesn't stand for two bots (2026-12-10, the user).
-const SNES_BOT = "SNES Bot 6", SNES_BASE = 99;   // 1: no careful; 2: careful; 3: the lane slapshot, rarely (2026-12-10); 4: people's deke, gated on the goalie, and the aim held through the release (2026-12-11); 5: no backhand from over 40 out (2026-12-12); 6: people's goals followed frame by frame (2026-12-12)
+const SNES_BOT = "SNES Bot 7", SNES_BASE = 99;   // 1: no careful; 2: careful; 3: the lane slapshot, rarely (2026-12-10); 4: people's deke, gated on the goalie, and the aim held through the release (2026-12-11); 5: no backhand from over 40 out (2026-12-12); 6: people's goals followed frame by frame (2026-12-12)
 async function snesVersions() {
   await botTextP.catch(() => {});
   const sel = $("version");

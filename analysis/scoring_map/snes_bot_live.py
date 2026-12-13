@@ -29,7 +29,7 @@ from systems import snes as SNES  # noqa: E402
 
 FRAME, PERIOD, CLOCK, CLOCKSTOP, SFLAGS, GMODE, CONT2TEAM, PAD2 = 0x0764, 0x1630, 0x1632, 0x15D6, 0x15D8, 0x15D4, 0x1C86, 0x0778
 BLOCK = 0x2000
-NAME = "SNES 6"
+NAME = "SNES 7"
 KEYS = {"UP": 0x48, "DOWN": 0x4C, "LEFT": 0x4B, "RIGHT": 0x4D, "Y": 0x47, "B": 0x49, "A": 0x52}
 BITS = {"UP": 0x0800, "DOWN": 0x0400, "LEFT": 0x0200, "RIGHT": 0x0100, "A": 0x0080, "B": 0x8000, "Y": 0x4000}   # the pad word
 

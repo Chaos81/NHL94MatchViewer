@@ -13534,3 +13534,5 @@ The user: defence next, by imitation as the scoring was.
   goals a hundred entries; 20 out +0.3 +- 0.7; 10 out -2.3 +- 0.8; any heading -0.1 +- 0.3. 14 out stays.
 - **SNES, whole games on manual goalies** (snes_vs_gk_2026-12-12, 12 pairs): the bot with `gk` against SNES Bot 6,
   5.33 goals a game against 2.21, +3.12 +- 0.61; won 21, lost 2, tied 1; shots -3.4 a game. Not yet the default.
+- **SNES Bot 7** (the user, 2026-12-12): `gk` on by default, the page's name and its X button (RetroPad 9). On the
+  game's Automatic goalies X hands nothing over: a game traced, X held 81 frames in all, "gk none" once, then left.
