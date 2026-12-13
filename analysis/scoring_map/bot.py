@@ -797,8 +797,14 @@ PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, 
 # "pass" (people's one-timer pass, OTPASS, offered more freely: "near" and "rate" times its limits, every frame),
 # "early" (the wrist shot from "early" out, before the goalie is set: out from, to, off the middle) or "side" (a
 # right-hander's breakaway deke to the other side; a left-hander plays "early").
-WISE114 = {"close": 75, "after": 30, "wait": 90, "stops": 2, "p": 0.4, "tricks": ("pass", "early", "side"),
+WISE114 = {"close": 75, "after": 30, "wait": 90, "stops": 2, "p": 0.15, "tricks": ("pass", "early", "side"),
            "early": (50, 95, 55), "near": 1.6, "rate": 0.5}
+# "p" was 0.4 in the first runs (12 pairs against 112: -0.46 +- 0.59 goals a game; the early shot 0 goals of 24, the pass
+# 2 of 34, its usual close shot 5 of 110); the user: with low frequency. NHL94_WISE_P sets it.
+if _os.environ.get("NHL94_WISE_P"):
+    WISE114["p"] = float(_os.environ["NHL94_WISE_P"])
+if _os.environ.get("NHL94_WISE_TRICKS"):               # e.g. "pass,side" (a trial's tricks)
+    WISE114["tricks"] = tuple(_os.environ["NHL94_WISE_TRICKS"].split(","))
 # How well the bot plays two things it does better than people (2026-12-12, the user's idea after two games against 112:
 # a dial for each; 1.0 is the bot at its best). "cb": the share of its bursts into a carrier for which it picks the right
 # check by the two weights (the plain C check into a carrier 2+ Weight points heavier, else the CB check: B a few frames
