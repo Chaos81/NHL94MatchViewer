@@ -68,11 +68,12 @@
     <span class="muted" id="setupnote"></span>
   </div>
   <div id="skill" title="GENS Bot 112's two sharpest habits. 100% is the bot at its best; lower makes it more beatable. They take effect at once.">
+    <label id="sk_cbon_l" title="Unticked, the bot never throws the CB check (B just after C): every body check is a plain C check"><input type="checkbox" id="sk_cb_on" checked> CB checks</label>
     <label id="sk_cb_l" title="How often it picks the right body check for the two players' weights: a plain C check into a carrier 2 or more Weight points heavier, the CB check (B just after C) into anyone else. The rest of the time it throws the wrong one">Check choice <input type="range" id="sk_cb" min="0" max="100" step="5" value="100"> <span id="sk_cb_v">100%</span></label>
     <label title="How often it plays its goalie as well as it can when you carry in. The rest of the time it leaves him to the computer, takes him late, or stands him too deep or too far out">Goalie control <input type="range" id="sk_gk" min="0" max="100" step="5" value="100"> <span id="sk_gk_v">100%</span></label>
     <label title="The same, when you are in alone on a breakaway">Goalie on breakaways <input type="range" id="sk_gk_break" min="0" max="100" step="5" value="100"> <span id="sk_gk_break_v">100%</span></label>
     <p class="muted" id="skillnote">How sharp the bot is at the things it does better than most people. 100% is the bot at its best; lower is easier
-      to beat. <span id="sk_cb_t"><b>Check choice</b>: how often it picks the right body check for the two players' weights (a plain C check into a carrier 2 or more Weight points heavier, the CB check, B just after C, into anyone else). The rest of the time it throws the wrong one. </span><b>Goalie control</b>: with the Goalie option on Manual, the bot takes its own goalie when you
+      to beat. <span id="sk_cb_t"><b>CB checks</b>: unticked, the bot never throws the CB check (B just after C); every body check is a plain C check. <b>Check choice</b>: how often it picks the right body check for the two players' weights (a plain C check into a carrier 2 or more Weight points heavier, the CB check, B just after C, into anyone else). The rest of the time it throws the wrong one. </span><b>Goalie control</b>: with the Goalie option on Manual, the bot takes its own goalie when you
       carry in and squares him to the puck; this is how often it does that well. The rest of the time it leaves him to the computer,
       takes him late, or stands him too deep or too far out. <b>Goalie on breakaways</b>: the same, when you are in alone.
       Changes take effect at once and are remembered in this browser.</p>
@@ -228,6 +229,8 @@ function readSkill() {
   try { saved = JSON.parse(localStorage.getItem("nhl94bot_skill") || "{}"); } catch (e) {}
   const q = new URLSearchParams(location.search).get("skill") || "";
   for (const part of q.split(/[+, ]/)) { const [k, v] = part.split(":"); if (SKILLS.includes(k) && isFinite(+v)) saved[k] = +v; }
+  for (const part of q.split(/[+, ]/)) { const [k, v] = part.split(":"); if (k === "cb_on" && isFinite(+v)) saved.cb_on = +v; }
+  $("sk_cb_on").checked = (saved.cb_on ?? 1) >= 0.5;
   for (const k of SKILLS) {
     const v = Math.round(100 * Math.min(1, Math.max(0, saved[k] ?? 1)));
     $("sk_" + k).value = v; $("sk_" + k + "_v").textContent = v + "%";
@@ -236,11 +239,14 @@ function readSkill() {
 function applySkill() {
   const now = {};
   for (const k of SKILLS) { now[k] = +$("sk_" + k).value / 100; $("sk_" + k + "_v").textContent = $("sk_" + k).value + "%"; }
+  now.cb_on = $("sk_cb_on").checked ? 1 : 0;
+  $("sk_cb").disabled = !now.cb_on;                                         // no CB checks: nothing to choose between
   try { localStorage.setItem("nhl94bot_skill", JSON.stringify(now)); } catch (e) {}
-  $("sk_cb_l").hidden = $("sk_cb_t").hidden = system === SNES;            // the CB check is the Genesis game's; the goalie is both bots'
-  if (pySkill) pySkill(SKILLS.map(k => k + ":" + (k === "cb" && system === SNES ? 1 : now[k])).join("+"));
+  $("sk_cbon_l").hidden = $("sk_cb_l").hidden = $("sk_cb_t").hidden = system === SNES;   // the CB check is the Genesis game's; the goalie is both bots'
+  if (pySkill) pySkill(["cb_on", ...SKILLS].map(k => k + ":" + (k.startsWith("cb") && system === SNES ? 1 : now[k])).join("+"));
 }
 readSkill();
+$("sk_cb_on").addEventListener("change", () => { applySkill(); $("sk_cb_on").blur(); focusGame(); });
 for (const k of SKILLS) {
   $("sk_" + k).addEventListener("input", applySkill);
   $("sk_" + k).addEventListener("change", () => { $("sk_" + k).blur(); focusGame(); });   // (the arrow keys would move the slider in play)
@@ -646,7 +652,7 @@ let botReady = null, started = false;
 function start(name, buf) {
   system = /\.(sfc|smc|fig|swc)$/i.test(name) ? SNES : GEN;
   if (system === SNES) snesVersions();
-  $("sk_cb_l").hidden = $("sk_cb_t").hidden = system === SNES;
+  $("sk_cbon_l").hidden = $("sk_cb_l").hidden = $("sk_cb_t").hidden = system === SNES;
   // the ROM button stays, as Change ROM (2026-12-12, the user: change the ROM or the system without reloading by hand)
   started = true;
   $("lastrom").hidden = true;

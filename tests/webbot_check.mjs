@@ -187,9 +187,9 @@ try {
   const resetOk = !rs.play && !rs.held.trim();
   console.log(`Reset game: in play after ${rs.play ? "YES" : "no"}, bot holding "${rs.held.trim()}": ${resetOk ? "ok" : "WRONG"} (${rs.status})`);
   // 5. the skill sliders (GENS): a slider moved reaches bot.py's SKILL112
-  const sk = await js(`(() => { const e = document.getElementById('sk_gk'); if (!e) return "none"; e.value = 35; e.dispatchEvent(new Event('input'));
+  const sk = await js(`(() => { const e = document.getElementById('sk_gk'); if (!e) return "none"; e.value = 35; e.dispatchEvent(new Event('input')); const c = document.getElementById('sk_cb_on'); c.checked = false; c.dispatchEvent(new Event('change'));
     return document.getElementById('skill').hidden ? "hidden" : JSON.stringify(pySkill("").toJs({ dict_converter: Object.fromEntries })) + " " + document.getElementById('sk_gk_v').textContent; })()`);
-  console.log(`skill sliders: Goalie control set to 35%: ${sk}`);
+  console.log(`skill sliders: Goalie control set to 35%, CB checks unticked: ${sk}`);
   const ok = statsOk && breakOk && frozenOk && resetOk && keysOk && padsOk && w.team === (AWAY ? 0 : 1) && w.steps > 0 && seen.size >= 3 && moved > 100 && w.missed < w.frames * 0.05;
   console.log(ok ? "PASS" : "FAIL");
   process.exitCode = ok ? 0 : 1;

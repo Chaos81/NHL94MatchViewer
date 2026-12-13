@@ -809,7 +809,8 @@ WISE114 = {"close": 75, "after": 30, "wait": 90, "stops": 2, "p": 0.4, "tricks":
 # plays one of the "poor" ways, picked once for that carrier: "none" leaves the goalie to the computer, "late" takes him
 # "lag" frames late, "deep" / "far" stand him at those distances out rather than GK112's "depth".
 # NHL94_BOT_SKILL="cb:0.5+gk:0.7+gk_break:0.5" sets them; the web page's ?skill= the same (set_skill).
-SKILL112 = {"cb": 1.0, "gk": 1.0, "gk_break": 1.0, "poor": ("none", "late", "deep", "far"), "lag": 25, "deep": 3.0,
+# "cb_on" 0: never the CB check, every check a plain C check (the page's box).
+SKILL112 = {"cb_on": 1.0, "cb": 1.0, "gk": 1.0, "gk_break": 1.0, "poor": ("none", "late", "deep", "far"), "lag": 25, "deep": 3.0,
             "far": 32.0, "gap": 60}
 
 
@@ -817,12 +818,12 @@ def set_skill(text):
     """The dials from "cb:0.5+gk:0.7" (a share each, 0 to 1); names it doesn't know are left alone."""
     for part in (text or "").replace(",", "+").split("+"):
         k, _, v = part.partition(":")
-        if k.strip() in ("cb", "gk", "gk_break"):
+        if k.strip() in ("cb_on", "cb", "gk", "gk_break"):
             try:
                 SKILL112[k.strip()] = min(1.0, max(0.0, float(v)))
             except ValueError:
                 pass
-    return {k: SKILL112[k] for k in ("cb", "gk", "gk_break")}
+    return {k: SKILL112[k] for k in ("cb_on", "cb", "gk", "gk_break")}
 
 
 set_skill(_os.environ.get("NHL94_BOT_SKILL"))
@@ -3033,6 +3034,8 @@ class Bot:
                     right = SKILL112["cb"] >= 1 or self.rng.random() < SKILL112["cb"]
                     self.cb_ok = (heavier < 16) == right
                     self.note("check", cb=self.cb_ok, heavier=heavier, right=right)
+                if SKILL112["cb_on"] < 0.5:
+                    self.cb_ok = False
             if (self.version >= 21 and self.version not in (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50)
                     or self.version in (46, 47, 48, 49, 50) and getattr(self, "cb_pick", False)) and getattr(self, "cb_at", -1) == self.frame \
                     and getattr(self, "cb_ok", True):
