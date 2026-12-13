@@ -896,6 +896,10 @@ class Bot:
         self.gk_cfg = dict(GK112)
         self.cover113 = version == 113             # trial 113: 112 covering the one-timer's receiver (COVER113)
         self.cover_cfg = dict(COVER113)
+        # REACT115 (2026-12-13, a trial; gen_def_rollout "pass react"): the receiver is not there to cover until just
+        # before the pass, so the bot answers the pass itself (see defence)
+        self.react_cfg = {"on": False, "window": 25, "zone": 190, "speed": 2.0, "ahead": 16, "margin": 10, "again": 12,
+                          "hit": 40, "burst": (8, 60)}
         self.wise114 = version == 114               # trial 114: 112 noticing a person in goal who stops it (WISE114)
         self.w_stops = self.w_goals = 0
         self.w_trick, self.w_rolled = None, False
@@ -2885,9 +2889,35 @@ class Bot:
             # a faceoff (or a dead puck at his feet): mash B, the d-pad back toward our net
             self.b_down = not self.b_down
             return (["B"] if self.b_down else []) + pad(dir_to(0, -s))
+        if owner in self.theirs:
+            self.rc_owned = self.frame
         if loose:
             tx, ty = pk["x"] + 8 * pk["vx"], pk["y"] + 8 * pk["vy"]
             dist_to_puck = {k: math.hypot(P[k]["x"] - tx, P[k]["y"] - ty) for k in self.mine if P[k]["pos"] != 0}
+            RC = self.react_cfg
+            if RC["on"] and self.frame - getattr(self, "rc_owned", -999) <= RC["window"] and NET_Y + s * pk["y"] < RC["zone"] \
+                    and math.hypot(pk["vx"], pk["vy"]) >= RC["speed"]:
+                # REACT115: their pass in our zone. Where the puck will be "ahead" frames on (the game's own B rule
+                # looks 16 ahead): B once if another of ours is nearer that spot, then at the receiver with a burst
+                ax_, ay_ = pk["x"] + RC["ahead"] * pk["vx"], pk["y"] + RC["ahead"] * pk["vy"]
+                dd = {k: math.hypot(P[k]["x"] - ax_, P[k]["y"] - ay_) for k in self.mine if P[k]["pos"] not in (0, 0xFF)}
+                best = min(dd, key=dd.get)
+                if self.frame - getattr(self, "rc_b", -999) == 1:
+                    return pad(dir_to(ax_ - m["x"], ay_ - m["y"]))       # B let go: the game switches on the release
+                if best != me and dd[best] + RC["margin"] < dd.get(me, 999) and self.frame - getattr(self, "rc_b", -999) > RC["again"]:
+                    self.rc_b = self.frame
+                    self.note("react switch", d=round(dd[best]), mine=round(dd.get(me, 999)))
+                    return ["B"] + pad(dir_to(ax_ - m["x"], ay_ - m["y"]))
+                rc = min(((math.hypot(P[k]["x"] - ax_, P[k]["y"] - ay_), k) for k in self.theirs if P[k]["pos"] not in (0, 0xFF)), default=None)
+                gx_, gy_ = ax_, ay_
+                if rc is not None and rc[0] < RC["hit"]:
+                    gx_, gy_ = P[rc[1]]["x"], P[rc[1]]["y"]      # the receiver himself
+                gd_ = math.hypot(gx_ - m["x"], gy_ - m["y"])
+                if self.frame - getattr(self, "rc_c", -999) >= 30 and RC["burst"][0] <= gd_ <= RC["burst"][1]:
+                    self.rc_c = self.frame
+                    self.note("react burst", d=round(gd_))
+                    return ["C"] + pad(dir_to(gx_ - m["x"], gy_ - m["y"]))
+                return pad(dir_to(gx_ - m["x"], gy_ - m["y"]))
         else:
             c = P[owner]
             if owner in self.mine:                  # a teammate the computer runs has it: get open ahead

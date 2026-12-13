@@ -13569,3 +13569,10 @@ The user's first three games against GENS Bot 112 on the web page, recorded from
   freely. Against 112, 54 pairs: +0.31 +- 0.22 goals a game. Against 112's goalie the swerve scored 1 of 66, the pass
   0 of 36, its usual close shot 39 of 557. At 40% with an early wrist shot among the tricks (0 of 24): -0.46 +- 0.59;
   without it +1.50 +- 0.30 on 12 pairs and -0.08 +- 0.31 on 12 more.
+- Their pass answered (REACT115: B to the skater nearest the puck's spot 16 frames on, then at the receiver with a
+  burst; 238 entries, 8 games): -0.3 +- 0.7, without the burst -0.1 +- 0.8, at the puck only -0.1 +- 0.7. How often it
+  fired was not counted (the bot is often in goal at the pass, where it does not run).
+- The SNES bot with people's one-timer pass (snes_bot `otp`: OTPASS on snes_ot_passes.json, "rate" 0.2) against SNES
+  Bot 7, 16 pairs, manual goalies: goals +0.31 +- 0.34 a game (2.47 against 2.16), shots -4.16 +- 0.96; won 18, lost
+  10, tied 4. snes_bot_live.py built the SNES bot on bot.DEFAULT_VERSION (the Genesis's) when given no version: now
+  bot.SNES_VERSION.
