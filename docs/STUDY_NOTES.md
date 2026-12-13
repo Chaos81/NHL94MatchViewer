@@ -13610,3 +13610,28 @@ comes at frame 25 after power-on, retail's at 131.
   Game, each opened and paged (in the pictures: every Player Card of both teams, skaters, goalies and the team
   cards, Record Holders, Period Stats; the pause items' own names were not read off): 79,840 frames; the only differing ones are the title's credits (190 in the first 1,100) and the 22
   of its fade-out after START.
+- Round 2 (the two nibbles at $FF210: letters, edge; edge 0 see-through), mode `colours`: the control, the passed
+  white build (its difference from the control marks every text pixel: 7,920 different places over the roll, the
+  credits scroll) and the new build in step. Both trials: the same 4,037 frames (910-4,946); at the 4,019 frames at
+  full brightness all 2,759,516 letter pixels in the letter colour ($EEE white; row 1's colour 15, $A22, drawn
+  2020AC); no changed pixel outside the text on any frame; after START 22 frames differ (1,606 pixels, all text),
+  none from the 23rd. 0FD0: all 1,602,515 edge pixels black. 0100 (no edge): the edge pixels show the picture (the
+  picture learnt from the control where a page has no text: all 307,289 edge pixels of the 777 distinct text layouts
+  equal to it). White with no edge is faint on the pale ice at the bottom of the picture.
+
+## Cross-crease goals against the bot's goalie (2026-12-13)
+
+A player: cross-crease goals aren't stopped by its goalie. The recorded Genesis games (51, a scratch count with
+scoring_moves.classify): 85 cross-crease shots by people, 27 goals, in 25 games: computer in goal 38 shots 16 goals
+(xG 12.4), a person in goal 31 / 9 (12.0; on all 9 the goalie was 8+ off the shot's line, median 17; the 22 others
+median 9), the bot's team 16 / 2, of which 11 before the bot took its goalie (version 112) and both goals there;
+against 112: 5 shots, the bot in goal on 4, no goal. No recorded failure, so `gen_cross_rollout.py`: the attacker
+follows people's cross-crease goals only (27 in a library made with gen_play_frames.py --any-goalie, 23 of them
+followed), each start played out 6 times a version, 220 frames. 24 games, 434 moments, 2,604 play-outs a version:
+- GENS Bot 114: a goal against in 9.1% of play-outs; the followed shot taken in 23.3%, scoring 6.3%; the bot was its
+  goalie at 94.7% of those shots. The goalie's distance off the puck at the shot made no difference (0-4: 6.8% of
+  148; 4-8: 6.0% of 134; 8-14: 7.0% of 171; 14+: 5.2% of 153).
+- The computer left in goal: 14.9% of play-outs, the followed shot scoring 14.2%: +5.8 +- 1.0 goals per 100 moments.
+- So against a replayed cross-crease move the bot's goalie halves the computer's rate, and there is no weakness by
+  position to fix. A replay is a weaker attack than a person (14% on the computer's goalie here, people 42%): what a
+  person does to beat it is not in this test. Variants (lead, depth) not run: 6% leaves little to find.

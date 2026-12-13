@@ -18,6 +18,10 @@ from power-on with the same presses, every frame compared pixel by pixel.
       from power-on with a person on pad 1: the title, Game Setup, the matchup, play, the pause menu, every Player
       Card of both teams, Record Holders, Player Stats, Game Stats (the cards crash from a saved state).
 
+  python gen_white_credits_check.py colours CONTROL PASSED BUILD OUT LETTER EDGE|none
+      other credit colours: every text pixel (marked by the passed white build against the control) in the colour
+      expected, nothing changed outside the text, the same frames, the fade-out after START.
+
 Each ROM in a process of its own (two copies of the core in one process share their state: the first try compared
 nonsense). A build whose power-on checksum is switched off shows its first picture sooner (retail frame 131, such a
 build 25), so `title` lines the two up at their first picture, and `tour` wants a control that boots alike (the build
@@ -314,6 +318,97 @@ def cards(orig, build, out):
     eb.close()
 
 
+def colours(control, passed, build, out, letter, edge, frames=7000):
+    """A build with other credit colours (the two nibbles at $FF210: letters, edge; edge 0 see-through), from power-on
+    beside the control (retail's colours) and the passed white-letters build, whose difference from the control marks
+    every text pixel (letters: control black, passed white; edge: the reverse). LETTER / EDGE: the colours expected
+    on the screen as RRGGBB, EDGE `none` for see-through (the picture behind: the control's frame just before the
+    first credits). No presses for FRAMES; then from frame 1,100 again, START and the fade-out."""
+    out.mkdir(parents=True, exist_ok=True)
+    G3 = [Game(control), Game(passed), Game(build)]
+    print("first picture at frame", [start(g) for g in G3])
+    rgb = lambda h: np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], np.uint8)   # noqa: E731
+    letter_c, edge_c = rgb(letter), (None if edge == "none" else rgb(edge))
+    WHITE, BLACK = rgb("EEEEEE"), rgb("000000")
+    union = {}
+    packed, back, states = [], None, None
+    pic, pages_ = [None, None], []
+    full = Counter()
+    span_b, span_p = [], []
+
+    def step(f, hold=()):
+        nonlocal union, back
+        c, p, b = (g.frame(hold) for g in G3)
+        tm = (c != p).any(axis=2)                       # text pixels showing now
+        d = (c != b).any(axis=2)
+        union[tm.shape] = union.get(tm.shape, False) | tm
+        packed.append((f, tm.shape, np.packbits(d)))
+        if tm.any():
+            span_p.append(f)
+        if d.any():
+            span_b.append(f)
+        let = tm & (c == BLACK).all(axis=2) & (p == WHITE).all(axis=2)      # full brightness: letters and edge
+        edg = tm & (c == WHITE).all(axis=2) & (p == BLACK).all(axis=2)
+        if let.any() and let.sum() + edg.sum() == tm.sum():
+            full["frames at full brightness"] += 1
+            full["letter pixels"] += int(let.sum())
+            full["letter pixels in the letter colour"] += int((b[let] == letter_c).all(axis=1).sum())
+            full["edge pixels"] += int(edg.sum())
+            if edge_c is not None:
+                full["edge pixels as expected"] += int((b[edg] == edge_c).all(axis=1).sum())
+            else:
+                # see-through: the picture behind, learnt from the control wherever a page has no text (the title
+                # comes up with its first credits already on it); each page's edge pixels are judged at the end
+                if pic[0] is None:
+                    pic[0], pic[1] = c.copy(), ~tm
+                else:
+                    new = ~tm & ~pic[1]
+                    pic[0][new] = c[new]
+                    full["picture pixels that changed under the credits"] += int(((pic[0] != c).any(axis=2) & ~tm & pic[1]).sum())
+                    pic[1] |= ~tm
+                if not pages_ or (pages_[-1][0] != edg).any():
+                    pages_.append((edg, b[edg]))
+            if full["frames at full brightness"] in (1, 1500):
+                Image.fromarray(np.hstack([c, p, b])).save(out / f"credits_{f:05d}.png")
+        return c, p, b
+
+    for f in range(frames):
+        if f == 1100:
+            states = [g.save() for g in G3]
+        step(f)
+    n_roll = len(packed)
+    for g, st in zip(G3, states):
+        g.load(st)
+    fade = []
+    for f in range(400):
+        c, p, b = step(100000 + f, ("START",) if f < 4 else ())
+        d = (c != b).any(axis=2)
+        fade.append(int(d.sum()))
+        if f in (6, 12, 18):
+            Image.fromarray(np.hstack([c, p, b])).save(out / f"fade_{f:03d}.png")
+    if edge_c is None:
+        full["pages"] = len(pages_)
+        for edg, px in pages_:
+            known = pic[1][edg]
+            full["edge pixels of a page"] += int(edg.sum())
+            full["... with the picture known there"] += int(known.sum())
+            full["... showing the picture"] += int((px[known] == pic[0][edg][known]).all(axis=1).sum())
+    stray = [(f, int((np.unpackbits(pk)[:sh[0] * sh[1]].reshape(sh).astype(bool) & ~union[sh]).sum())) for f, sh, pk in packed]
+    bad = [(f, n) for f, n in stray if n]
+    res = dict(first_last_build=(span_b[0], [x for x in span_b if x < 100000][-1]) if span_b else None,
+               first_last_passed=(span_p[0], [x for x in span_p if x < 100000][-1]) if span_p else None,
+               frames_build=sum(1 for x in span_b if x < 100000), frames_passed=sum(1 for x in span_p if x < 100000),
+               same_frames=sorted(span_b) == sorted(span_p), text_pixels_union={str(k): int(v.sum()) for k, v in union.items()}, full=dict(full),
+               stray_frames=len(bad), stray_first=bad[:5],
+               fade_frames_differing=sum(1 for x in fade if x), fade_last_differing=max((i for i, x in enumerate(fade) if x), default=None),
+               fade_pixels=[x for x in fade[:40]])
+    json.dump(res, open(out / "result.json", "w"), indent=1)
+    for k, v in res.items():
+        print(f"  {k}: {v}")
+    for g in G3:
+        g.close()
+
+
 def pages(orig, build, out, seconds=240):
     """Every pause-menu item from one paused state (made on the original, loaded into both: a state holds no ROM):
     the item opened with C, its pages to the right, A and a held DOWN (gen_offer_teams_check.screens' presses)."""
@@ -386,6 +481,8 @@ if __name__ == "__main__":
     mode = sys.argv[1]
     if mode == "bytes":
         bytes_(sys.argv[2], sys.argv[3])
+    elif mode == "colours":
+        colours(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]), Path(sys.argv[5]), sys.argv[6], sys.argv[7])
     elif mode == "cards":
         cards(Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
     elif mode == "pages":
