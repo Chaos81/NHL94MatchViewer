@@ -19,6 +19,9 @@
   h1 { font-size: 22px; margin: 0 0 6px; }
   p { margin: 6px 0; }
   .muted { color: #9aa3ad; }
+  #skill { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; margin: -6px 0 14px; font-size: 13px; }
+  #skill[hidden] { display: none; }
+  #skill input { vertical-align: middle; width: 110px; }
   #setup { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 14px 0; padding: 12px 14px;
            background: #1a1f25; border: 1px solid #2a313a; border-radius: 8px; }
   button, select, label.file { font: inherit; color: #e6e8eb; background: #26303b; border: 1px solid #3a4654;
@@ -62,6 +65,11 @@
     <button id="resetgame" disabled title="Restart the game, as the console's Reset button does (to change teams or the setup)">Reset game</button>
     <button id="fullscreen" disabled title="The game on the whole screen (Esc, or a double-click on the game, leaves it)">Full screen</button>
     <span class="muted" id="setupnote"></span>
+  </div>
+  <div id="skill" title="GENS Bot 112's two sharpest habits. 100% is the bot at its best; lower makes it more beatable. They take effect at once.">
+    <label title="How many of its body checks are the CB check (B just after C: it lands more often) rather than a plain C check">CB checks <input type="range" id="sk_cb" min="0" max="100" step="5" value="100"> <span id="sk_cb_v">100%</span></label>
+    <label title="How often it plays its goalie as well as it can when you carry in. The rest of the time it leaves him to the computer, takes him late, or stands him too deep or too far out">Goalie control <input type="range" id="sk_gk" min="0" max="100" step="5" value="100"> <span id="sk_gk_v">100%</span></label>
+    <label title="The same, when you are in alone on a breakaway">Goalie on breakaways <input type="range" id="sk_gk_break" min="0" max="100" step="5" value="100"> <span id="sk_gk_break_v">100%</span></label>
   </div>
 
   <div id="status">Choose your ROM to start.</div>
@@ -199,10 +207,37 @@ async function loadBot() {
     pyodide.FS.writeFile("/home/pyodide/" + f.split("/").pop(), await fetchText(f));
   }
   pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide'); import webbot");
-  const skill = new URLSearchParams(location.search).get("skill");          // GENS: ?skill=cb:0.5+gk:0.7+gk_break:0.5 (bot.py SKILL112)
-  if (skill && /^[a-z_:.+, 0-9]+$/.test(skill)) { pyodide.globals.set("page_skill", skill); pyodide.runPython("import bot; print('skill', bot.set_skill(page_skill))"); }
+  pySkill = pyodide.pyimport("bot").set_skill;                              // bot.py SKILL112: the sliders (GENS)
+  applySkill();
   const wb = pyodide.pyimport("webbot");
   pyStep = wb.step; pyReset = wb.reset; pyStepSnes = wb.step_snes; pyResetSnes = wb.reset_snes;
+}
+
+// ---------- the skill sliders (GENS; 2026-12-12, the user: sliders for the goalie control and the CB checks) ----------
+// bot.py's SKILL112 shares, 0 to 1. Kept in this browser; ?skill=cb:0.5+gk:0.7+gk_break:0.5 in the address sets them too.
+let pySkill = null;
+const SKILLS = ["cb", "gk", "gk_break"];
+function readSkill() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem("nhl94bot_skill") || "{}"); } catch (e) {}
+  const q = new URLSearchParams(location.search).get("skill") || "";
+  for (const part of q.split(/[+, ]/)) { const [k, v] = part.split(":"); if (SKILLS.includes(k) && isFinite(+v)) saved[k] = +v; }
+  for (const k of SKILLS) {
+    const v = Math.round(100 * Math.min(1, Math.max(0, saved[k] ?? 1)));
+    $("sk_" + k).value = v; $("sk_" + k + "_v").textContent = v + "%";
+  }
+}
+function applySkill() {
+  const now = {};
+  for (const k of SKILLS) { now[k] = +$("sk_" + k).value / 100; $("sk_" + k + "_v").textContent = $("sk_" + k).value + "%"; }
+  try { localStorage.setItem("nhl94bot_skill", JSON.stringify(now)); } catch (e) {}
+  $("skill").hidden = system === SNES;
+  if (pySkill) pySkill(system === SNES ? "cb:1+gk:1+gk_break:1" : SKILLS.map(k => k + ":" + now[k]).join("+"));
+}
+readSkill();
+for (const k of SKILLS) {
+  $("sk_" + k).addEventListener("input", applySkill);
+  $("sk_" + k).addEventListener("change", () => { $("sk_" + k).blur(); focusGame(); });   // (the arrow keys would move the slider in play)
 }
 
 // ---------- the game's memory ----------
@@ -605,6 +640,7 @@ let botReady = null, started = false;
 function start(name, buf) {
   system = /\.(sfc|smc|fig|swc)$/i.test(name) ? SNES : GEN;
   if (system === SNES) snesVersions();
+  $("skill").hidden = system === SNES;
   // the ROM button stays, as Change ROM (2026-12-12, the user: change the ROM or the system without reloading by hand)
   started = true;
   $("lastrom").hidden = true;

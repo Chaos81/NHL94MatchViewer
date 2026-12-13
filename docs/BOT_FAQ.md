@@ -190,4 +190,4 @@ isn't included: bring your own copy.
 
 ## Can I make GENS Bot 112 a little less sharp?
 
-Yes, with `?skill=` in the page's address (GENS only). Three shares from 0 to 1, each 1 by default: `cb` (how many of its checks are the CB check rather than a plain C check), `gk` (how often it plays its goalie as well as it can against a carrier coming in) and `gk_break` (the same on a breakaway). On the rest it leaves the goalie to the computer, takes him late, or stands him too deep or too far out. Example: `?skill=cb:0.5+gk:0.7+gk_break:0.5`.
+Yes, with the three sliders under the Bot menu (GENS only; they take effect at once and are remembered in your browser). Each runs from 0 to 100%, and 100% is the bot at its best: **CB checks** (how many of its checks are the CB check rather than a plain C check), **Goalie control** (how often it plays its goalie as well as it can against a carrier coming in) and **Goalie on breakaways** (the same when you are in alone). On the rest it leaves the goalie to the computer, takes him late, or stands him too deep or too far out. `?skill=cb:0.5+gk:0.7+gk_break:0.5` in the address sets them too.
