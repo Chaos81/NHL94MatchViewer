@@ -21,6 +21,19 @@ snes_2026_qr.sfc, snes_sa1_qr.sfc, snes_sa1_qr_stats.sfc; the Genesis ones: gen_
   retail ROM OUT           the unchanged game: what X does on Player Stats after a game (a control)
   report OUT               OUT/results*.json in short
 
+Round 2 (the same day; the six builds of qr_v2: the hook now reads the pad at the direct page + $A9, the scoring
+summary through the game's own bank, the team stats two bytes further):
+  pens ROM OUT GAMES [FIRST] [fights=on|whistle|off] [keep]   computer games from one in-memory start (each game its
+        own seed), followed frame by frame: every penalty call in PenBuf $15DE, every step of the team penalties words
+        $174A / $174C, the penalty minutes $174E / $1750, the log's count $163C and its entries, the scoring summary's
+        bytes $313A, the score; at the end the words against the log, the summary against the goals by period, then
+        Player Stats, X at the pad, the code read and compared with RAM. A line a game in OUT/pens.jsonl. keep: the
+        first game with a one-timer goal leaves live / int1 / int2 / end.state in OUT (for check)
+  pencap ROM OUT           the logs' capacity: a computer game (Fighting On where there is the option) started with
+        the penalty log's count at 63 and the scoring summary at 99 goals: what the counts and the team words do on
+        the calls and goals after that, and the code at the end (OUT/results_pencap.json)
+  pensreport OUT ...       the pens.jsonl files in short
+
 One emulator a process. Work RAM addresses are the retail ones (bank $7E); on an SA-1 build snes_emu routes the moved
 low RAM to BW-RAM.
 
@@ -49,7 +62,7 @@ HOME, VIS, OPTPEN, PLAYMODE = 0x1C98, 0x1C9A, 0x34C4, 0x34BC
 SCORE, SHOTS_P, GOALS_P = 0x178E, 0x176A, 0x177E
 P_GOALS, P_ASSISTS, P_SHOTS, P_PIM = 0x18EE, 0x1922, 0x1956, 0x198A
 SCORSUM, PENCOUNT, PENLIST = 0x313A, 0x163C, 0x163E
-TEAMSTATS = (0x1742, 154)               # the block the code's section $10 holds ($1742-$17DB)
+TEAMSTATS = (0x1742, 154)               # the block the first builds' section $10 held ($1742-$17DB); round 2: 156
 QR_WRAM = (0x12780, 0x17500)            # the build's buffer, $7F:2780-$7F:74FF (offsets into the 128 KB of work RAM)
 B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
 BUTTONS = ("B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT", "A", "X", "L", "R")
@@ -63,7 +76,9 @@ EXTRA = {"checks given, a byte a roster place ($168E; the bodycheck builds)": (0
          "ice time, a word a roster place ($E800; 2 MB builds)": (0xE800, 52, 2),
          "giveaways, a word a roster place ($E690; 1 MB / 2 MB giveaways builds)": (0xE690, 52, 2),
          "takeaways, a word a roster place ($E6F8)": (0xE6F8, 52, 2),
-         "blocked shots, a byte a roster place ($FE40)": (0xFE40, 52, 1)}
+         "blocked shots, a byte a roster place ($FE40)": (0xFE40, 52, 1),
+         "giveaways, a word a roster place ($FD14; the 1 MB layout's QR statistics build)": (0xFD14, 52, 2),
+         "takeaways, a word a roster place ($FD7C; the 1 MB layout's QR statistics build)": (0xFD7C, 52, 2)}
 EXTRA_BW = {"giveaways, a word a roster place (BW-RAM $5504; SA-1 giveaways builds)": (0x5504, 52, 2),
             "takeaways, a word a roster place (BW-RAM $556C)": (0x556C, 52, 2),
             "blocked shots, a byte a roster place (BW-RAM $5600)": (0x5600, 52, 1)}
@@ -398,6 +413,12 @@ def snap_diff(a, b, sa1=False):
     out["vram_differing_words_the_screen_references"] = int(hit.size)
     out["vram_referenced_ranges_differing"] = ranges(hit)[:40]
     out["ram"] = ram_diff(a, b, sa1)
+    if sa1 and len(a["fil"]) >= 0x3800 and len(b["fil"]) >= 0x3800:
+        # the SA-1's I-RAM $3000-$37FF (the game's direct page there), as the core's state keeps it
+        di = [i for i in range(0x3000, 0x3800) if a["fil"][i] != b["fil"][i]]
+        out["i_ram_bytes_differing"] = len(di)
+        out["i_ram_differing"] = [dict(at=f"${i:04X}", control=a["fil"][i], qr=b["fil"][i],
+                                       name=KNOWN.get(i - 0x3000) or symbol(i - 0x3000) if i < 0x3100 else None) for i in di[:40]]
     return out
 
 
@@ -534,6 +555,7 @@ def numbers(e):
                     ("one-timer goals $17DA", 0x17DA)):
         out["team_words"][name] = dict(home=w(a), away=w(a + 2))
     out["team_stats_block_$1742-$17DB_hex"] = rd(e, *TEAMSTATS).hex()
+    out["one_timer_goals_words_$17DA_$17DC_hex"] = rd(e, 0x17DA, 4).hex()
     g, a, s, pm = (rd(e, x, 52) for x in (P_GOALS, P_ASSISTS, P_SHOTS, P_PIM))
     extra = {}
     for name, (addr, n, size) in EXTRA.items():
@@ -559,6 +581,9 @@ def numbers(e):
 
 def ram_fields(e):
     f = {"team stats $1742-$17DB (154 bytes: home / away word pairs)": rd(e, *TEAMSTATS),
+         "team stats $1742-$17DD (156 bytes: through the away one-timer goals word $17DC)": rd(e, 0x1742, 156),
+         "team stats $1742-$17DF (158 bytes)": rd(e, 0x1742, 158),
+         "team stats $1742-$17E1 (160 bytes)": rd(e, 0x1742, 160),
          "goals by roster place $18EE (home 26, away 26)": rd(e, P_GOALS, 52),
          "assists by roster place $1922": rd(e, P_ASSISTS, 52),
          "shots by roster place $1956": rd(e, P_SHOTS, 52),
@@ -633,7 +658,9 @@ def payload_against_ram(e, payload_hex, rom_bytes):
         out["sections"].append(row)
     out["sections_matching_ram"] = sum(1 for r in out["sections"] if r["equals_ram"])
     out["sections_total"] = len(secs)
-    out["basic_ram_fields_in_no_section"] = [k for k in list(fields)[:7] if k not in used]
+    basic = [k for k in fields if not k.startswith("team stats")][:6]
+    out["basic_ram_fields_in_no_section"] = [k for k in basic if k not in used] + (
+        [] if any(k.startswith("team stats") for k in used) else ["team stats"])
     return out
 
 
@@ -642,17 +669,7 @@ def play(rom, out, quick=False, n=0, cvc=False):
     """See the module's docstring. Pad 1 stays on its team, idle. n: 53 n more frames on the title (another game)."""
     out.mkdir(parents=True, exist_ok=True)
     e = boot(rom)
-    if is_sa1(rom):
-        M.play(e, f"w{1800 + 53 * n} START w240 S:setup", out)      # its defaults: 5 minutes, penalties on, no offside
-    else:
-        M.play(e, f"w{1500 + 53 * n} START w240 START w240 DOWN*3 RIGHT*2 DOWN RIGHT*2 w30 S:setup", out)
-    M.play(e, "START w240 S:pads START w200 w2400", out)
-    for _ in range(12):
-        c = e.w(CLOCK)
-        e.run(240)
-        if e.w(CLOCK) != c and e.w(CLOCKSTOP) == 0:
-            break
-        press(e, "START", 60)
+    to_play(e, rom, out, n)
     found = e.w(OPTPEN)
     e.setw(OPTPEN, 2)                                         # penalties on, no offside, whatever the presses left
     log = [f"in play: clock {e.w(CLOCK)}, the Penalties option found {found} and set 2, teams {e.w(HOME)} / {e.w(VIS)}, "
@@ -704,6 +721,42 @@ def play(rom, out, quick=False, n=0, cvc=False):
     print("\n".join(log), flush=True)
 
 
+def to_play(e, rom, out, n=0):
+    """From power-on to play. The league build (the ROM's name has "league") shows no title: Game Setup stands at
+    once, so one START fewer (setup.png and pads.png in out show what the presses met)."""
+    if is_sa1(rom) and "league" in Path(rom).name.lower():
+        M.play(e, f"w{1800 + 53 * n} S:setup", out)
+    elif is_sa1(rom):
+        M.play(e, f"w{1800 + 53 * n} START w240 S:setup", out)      # its defaults: 5 minutes, penalties on, no offside
+    else:
+        M.play(e, f"w{1500 + 53 * n} START w240 START w240 DOWN*3 RIGHT*2 DOWN RIGHT*2 w30 S:setup", out)
+    M.play(e, "START w240 S:pads START w200 w2400", out)
+    for _ in range(12):
+        c = e.w(CLOCK)
+        e.run(240)
+        if e.w(CLOCK) != c and e.w(CLOCKSTOP) == 0:
+            break
+        press(e, "START", 60)
+
+
+def hook_settings2(data):
+    """Round 2's hook (jsl, php, rep #$30, pha, phx, tdc, clc, adc.l JOY, tax, lda.l $000000,x, and.l MASK, beq,
+    lda.l GSP, tax, lda.l $000000,x, cmp #4, bne, lda.l GMODE, tax, lda.l $000000,x, and #$10 ...): the pad word is
+    read at the direct page + the JOY setting. None if the code isn't found."""
+    i = data.find(bytes.fromhex("08c23048da7b186f"))
+    if i < 0 or data[i + 11:i + 17] != bytes.fromhex("aabf0000002f") or data[i + 22] != 0xAF or data[i + 36] != 0xAF:
+        return None
+
+    def setting(at):
+        a = ((data[at + 2] & 0x7F) << 15 | (data[at] | data[at + 1] << 8) & 0x7FFF) % len(data)
+        return data[a] | data[a + 1] << 8
+    bank = data[i - 1] if data[i - 4] == 0x22 else None
+    return dict(hook_file_offset=f"${i - 4:06X}", hook_bank=f"${bank:02X}" if bank is not None else None,
+                joypad_address=f"the direct page + ${setting(i + 8):04X}", joypad_mask=f"${setting(i + 17):04X}",
+                gsp_address=f"$00:{setting(i + 23):04X}", gmode_address=f"$00:{setting(i + 37):04X}",
+                code="php / rep #$30 / pha / phx / tdc / clc / adc.l JOY / tax / lda.l $000000,x / and.l MASK ...")
+
+
 def hook_settings(data):
     """The hook found by its code (jsl, php, rep #$30, pha, phx, lda.l SETTING, tax, lda.l $000000,x ...) and the
     addresses its settings give it: the joypad word and mask, gsp, gmode. None if the code isn't found."""
@@ -721,7 +774,7 @@ def hook_settings(data):
                         joypad_address=f"$00:{word(h + 10):04X}", joypad_mask=f"${word(h + 19):04X}",
                         gsp_address=f"$00:{word(h + 25):04X}", gmode_address=f"$00:{word(h + 39):04X}")
         i = data.find(sig, i + 1)
-    return None
+    return hook_settings2(data)
 
 
 def load(rom, out, tag):
@@ -943,6 +996,24 @@ def check_end(rom, out, res):
         tl, final = show_code(e, stats_im, save=out, tag="end_x")
     else:
         res["check1_natural_press"] = dict(code_shown=True, settings_table=hook_settings(data))
+        back = e.serialize()
+        e.unserialize(S)
+        seen = []
+        for _ in range(6):
+            e.run(1, hold=["X"])
+            fil = blocks(e.serialize()).get("FIL", b"")
+            seen.append(dict(pad_word_0776=f"${e.w(0x0776):04X}", work_ram_00A9=f"${e.ram[0xA9] | e.ram[0xAA] << 8:04X}",
+                             i_ram_30A9=f"${fil[0x30A9] | fil[0x30AA] << 8:04X}" if len(fil) > 0x30AA else None))
+        res["check1_natural_press"]["x_held_6_frames"] = seen
+        e.unserialize(S)
+        alone = [image(e).tobytes() != stats_im.tobytes() for _ in range(1800)]
+        res["extra_player_stats_left_alone_1800_frames"] = dict(frames_not_the_stats_page=sum(alone), psitem=e.w(PSITEM),
+                                                                gsp=e.w(GSP), sflags=f"${e.w(SFLAGS):04X}")
+        tla, fa = show_code(e, stats_im)
+        res["extra_player_stats_left_alone_1800_frames"]["x_then"] = dict(
+            code_shown=tla["code_shown"], finished_code_at_frame=tla["first_frame_with_the_finished_code"],
+            same_picture_as_the_first_code=fa.tobytes() == final.tobytes())
+        e.unserialize(back)
     final.save(out / "end_code.png")
     res["check5_timeline"] = tl
     res["check1_code"] = decode_image(final) if tl["code_shown"] else dict(ok=False, fault="no code came")
@@ -1248,7 +1319,9 @@ def quiet(rom, out, sub="quick"):
 
 def dense(rom, out):
     """How much fits: OUT/end.state with the statistics made dense in our copy's RAM, a level at a time, then the
-    code. Level 1: every roster place's goals, assists, shots and PIM non-zero (no zero runs to shorten); 2: also 20
+    code. Level 5 (round 2): level 4 with both logs full (100 goals, 65 penalties); 6: level 1 with level 4's extra
+    statistics, the logs as the game left them; 7: the game's own statistics with 12 goals and 14 penalties in the logs
+    (a busy game). Level 1: every roster place's goals, assists, shots and PIM non-zero (no zero runs to shorten); 2: also 20
     scoring entries and 20 penalties; 3: also 40 and 40; 4 (the statistics builds): also every place's checks,
     giveaways, takeaways and blocks. Per level: does the code come, does it decode, the characters used (a 21-M code
     holds 5,712 data bits), the payload against RAM."""
@@ -1259,24 +1332,28 @@ def dense(rom, out):
     res = dict(rom=Path(rom).name, levels={})
 
     def fill(level):
-        for a in (P_GOALS, P_ASSISTS, P_SHOTS, P_PIM):
-            for i in range(52):
-                e.setb(a + i, 1 + (i * 7 + a) % 9)
-        if level >= 2:
+        if level != 7:
+            for a in (P_GOALS, P_ASSISTS, P_SHOTS, P_PIM):
+                for i in range(52):
+                    e.setb(a + i, 1 + (i * 7 + a) % 9)
+        if level in (2, 3, 4, 5, 7):
             n = 20 if level == 2 else 40
-            for k in range(n):
-                when = ((k * 3) // n) << 14 | (7 * k + 5)
-                for i, v in enumerate((when & 0xFF, when >> 8, (0x80 if k % 2 else 0) | 2, 1 + k % 17, 2 + k % 15, 3 + k % 13)):
-                    e.setb(SCORSUM + 2 + 6 * k + i, v)
-                    if e.sa1:
-                        e.ram[SCORSUM + 2 + 6 * k + i] = v          # the hook reads work RAM there on an SA-1 build
-                for i, v in enumerate((when & 0xFF, when >> 8, (0x80 if k % 2 else 0) | (1 + k % 17), 0x14 + 2 * (k % 10))):
-                    e.setb(PENLIST + 4 * k + i, v)
-            e.setw(SCORSUM, 6 * n)
+            ng, npn = (100, 65) if level == 5 else (12, 14) if level == 7 else (n, n)   # level 5: both logs full
+            for k in range(max(ng, npn)):
+                when = ((k * 3) // max(ng, npn)) << 14 | (7 * k + 5)
+                if k < ng:
+                    for i, v in enumerate((when & 0xFF, when >> 8, (0x80 if k % 2 else 0) | 2, 1 + k % 17, 2 + k % 15, 3 + k % 13)):
+                        e.setb(SCORSUM + 2 + 6 * k + i, v)
+                        if e.sa1:
+                            e.ram[SCORSUM + 2 + 6 * k + i] = v      # the first builds' hook read work RAM there on SA-1
+                if k < npn:
+                    for i, v in enumerate((when & 0xFF, when >> 8, (0x80 if k % 2 else 0) | (1 + k % 17), 0x14 + 2 * (k % 10))):
+                        e.setb(PENLIST + 4 * k + i, v)
+            e.setw(SCORSUM, 6 * ng)
             if e.sa1:
-                e.ram[SCORSUM], e.ram[SCORSUM + 1] = (6 * n) & 0xFF, (6 * n) >> 8
-            e.setw(PENCOUNT, n)
-        if level >= 4:
+                e.ram[SCORSUM], e.ram[SCORSUM + 1] = (6 * ng) & 0xFF, (6 * ng) >> 8
+            e.setw(PENCOUNT, npn)
+        if level in (4, 5, 6):
             for i in range(52):
                 e.ram[0x168E + i] = 1 + i % 11
                 e.ram[0xFE40 + i] = 1 + i % 5
@@ -1286,7 +1363,7 @@ def dense(rom, out):
                     e.bw[0x5600 + i] = 1 + i % 5
                     for a in (0x5504, 0x556C):
                         e.bw[a + 2 * i] = 1 + (i + a) % 13
-    for level in (1, 2, 3, 4):
+    for level in (1, 2, 3, 4, 5, 6, 7):
         e.unserialize(base)
         e.force = False
         fill(level)
@@ -1309,6 +1386,8 @@ def dense(rom, out):
             bits_used=d.get("bits_used"), capacity_bits=d.get("capacity_bits"), text=d.get("text"),
             payload_bytes_after_zero_runs=pr and pr["bytes_after_zero_runs"], payload_fault=pr and pr["fault"],
             sections=pr and [dict(id=x["id"], length=x["length"], equals_ram=bool(x["equals_ram"])) for x in pr["sections"]],
+            ram_fields_in_no_section=pr and pr["basic_ram_fields_in_no_section"],
+            set_in_ram=dict(scoring_summary_goals=e.w(SCORSUM) // 6, penalty_log_count=e.w(PENCOUNT)),
             picture_colours=ncol(final), still_the_same_picture_120_frames_on=after.tobytes() == final.tobytes(),
             after_START=dict(psitem=e.w(PSITEM), gsp=e.w(GSP), frame_counter_runs=e.w(FC) != (e.run(1) or e.w(FC))))
         image(e).save(out / f"dense_level{level}_after_START.png")
@@ -1358,8 +1437,12 @@ def highlight(rom, out):
         H = e.serialize()
         r["at"] = dict(gsp=e.w(GSP), gmode=f"${e.w(GMODE):04X}", sflags=f"${e.w(SFLAGS):04X}", clock=e.w(CLOCK))
         image(e).save(out / f"hl_{tag}.png")
-        a, clear0, _, _ = watch(None)
-        r["left_alone_300_frames"] = dict(bit_10_clears_at_frame=clear0)
+        a0, clear0, _, _ = watch(None)
+        e.unserialize(H)                                  # round 2: the reference too is run from the restored state
+        a, clear0b, _, _ = watch(None)                    # (a restored state's frames can differ from the run it was
+        r["left_alone_300_frames"] = dict(                # taken in: the core's own state, not the game's)
+            bit_10_clears_at_frame=clear0b, frames_differing_between_the_first_run_and_a_restored_run=sum(
+                1 for i in range(300) if a0[i] != a[i]))
         btn = {}
         for bt in BUTTONS:
             e.unserialize(H)
@@ -1455,8 +1538,13 @@ def highlight(rom, out):
         # and the code itself after a playoff game, before any highlight
         e.unserialize(E)
         n, stats_im, ok = open_item(e, 5)
-        e.force = e.sa1
+        e.force = False
+        Sx = e.serialize()
         tl, final = show_code(e, stats_im)
+        if not tl["code_shown"] and e.sa1:
+            e.force = True
+            e.unserialize(Sx)
+            tl, final = show_code(e, stats_im)
         final.save(out / "hl_end_code.png")
         d = decode_image(final) if tl["code_shown"] else {}
         res["game_end"]["code_before_the_highlight"] = dict(code_shown=tl["code_shown"], press_forced=e.force, decodes=d.get("ok"),
@@ -1487,6 +1575,327 @@ def retail(rom, out):
     print(json.dumps(res, indent=1), flush=True)
 
 
+# ---------------------------------------------------------------------------------------------- round 2: penalties
+PENBUF, TMPEN, TMPENMIN, OPTFIGHTS, PFL, PFTEAM, PNUM = 0x15DE, 0x174A, 0x174E, 0xE708, 0x1283, 0x1503, 0x12A3
+PEN_NAMES = {0x14: "Roughing ($14)", 0x18: "Charging", 0x1A: "Slashing", 0x1C: "Roughing ($1C)", 0x1E: "Cross Check",
+             0x20: "Hooking", 0x22: "Tripping", 0x24: "Penalty Shot", 0x26: "Interference", 0x28: "Holding",
+             0x2A: "Fighting ($2A)", 0x2C: "Fighting ($2C)", 0x2E: "Instigator", 0x30: "Penalty (the delayed call's sign)"}
+FIGHTS = {"on": 0, "off": 1, "whistle": 2}
+
+
+def blk(e, a, n):
+    buf, o = e.at(a)
+    return C.string_at(C.addressof(buf) + o, n)
+
+
+def pens_game(e, data, live, n, fights, mem, pads, cvc_mod, out, keep=False, cap=None, limit=400000):
+    """One computer game from the in-memory start, followed every frame (see the module's docstring): the record."""
+    e.unserialize(live)
+    e.setw(OPTPEN, 2)
+    e.setw(0x0792, (0x9E37 * (n + 1)) & 0xFFFF or 1)
+    e.setw(0x0794, (0x7F4A * (n + 3)) & 0xFFFF or 1)
+    if fights is not None:
+        e.setw(OPTFIGHTS, fights)
+    if cap:
+        cap(e)
+    cvc_mod.computer_only(mem)
+    f = still = 0
+    last, prev, ints, ev, calls, seen, infight, eps = None, None, {}, [], [], {}, False, 0
+    g = c = 0
+    while f < limit:
+        e.run(1)
+        f += 1
+        A = blk(e, PENBUF, 0x60)
+        T = blk(e, 0x1742, 0x9C)
+        ss = e.w(SCORSUM)
+        g, c, pc = A[0x52] | A[0x53] << 8, A[0x54] | A[0x55] << 8, A[0x5E] | A[0x5F] << 8
+        k = (A[:64], pc, T[8:16], T[0x4C:0x50], ss)
+        if k != prev:
+            d = dict(f=f, p=g, c=c)
+            if prev is None or k[0] != prev[0]:
+                cur = {sl: A[sl] | A[sl + 1] << 8 for sl in range(0, 64, 2) if A[sl] | A[sl + 1]}
+                d["buf"] = ["%d:%04X" % (sl // 2, w) for sl, w in cur.items()]
+                for sl, w in cur.items():
+                    if seen.get(sl) != w & 0x7FFF and (w & 0xFF) in PEN_NAMES:
+                        ob = w >> 8 & 0x7F
+                        calls.append(dict(f=f, p=g, c=c, code=w & 0xFF, obj=ob, new=bool(w & 0x8000),
+                                          team="away" if e.w(PFTEAM + 2 * ob) else "home" if ob < 12 else None,
+                                          place=e.w(PNUM + 2 * ob) & 0xFF if ob < 12 else None))
+                seen = {sl: w & 0x7FFF for sl, w in cur.items()}
+            if prev is not None and pc != prev[1]:
+                d["log"] = pc
+                d["entries"] = [rd(e, PENLIST + 4 * j, 4).hex() for j in range(min(prev[1], pc), min(pc, 80))]
+            if prev is None or k[2] != prev[2]:
+                d["tw"] = [T[8] | T[9] << 8, T[10] | T[11] << 8]
+                d["pm"] = [T[12] | T[13] << 8, T[14] | T[15] << 8]
+            if prev is None or k[3] != prev[3]:
+                d["score"] = [T[0x4C] | T[0x4D] << 8, T[0x4E] | T[0x4F] << 8]
+            if prev is None or ss != prev[4]:
+                d["ss"] = ss
+            ev.append(d)
+            prev = k
+        P = blk(e, PFL, 24)
+        now = any(P[2 * j + 1] & 0x04 for j in range(12))
+        if now != infight:
+            infight = now
+            eps += now
+            ev.append(dict(f=f, p=g, c=c, fight="starts" if now else "ends",
+                           fighters=[j for j in range(12) if P[2 * j + 1] & 0x04]))
+        if f % 10:
+            continue
+        if c > 300 and g < 3:
+            e.setw(CLOCK, 300)
+        if g < 4 and f % 600 == 0 and e.w(0x1A10) == 0 and c > 4:
+            cvc_mod.computer_only(mem)
+            if fights is not None:
+                e.setw(OPTFIGHTS, fights)
+        elif pads and c <= 4 and g < 4:
+            for a, v in pads.items():
+                mem.setw(a, v)
+        if f % 6000 == 0:
+            lowload.breathe()
+        still = still + 10 if c == last else 0
+        last = c
+        if g >= 4:
+            break
+        if still >= 900:
+            if g in (1, 2) and g not in ints:
+                ints[g] = e.serialize()
+            press(e, "START", 20)
+            still = 0
+    e.run(300)
+    end = e.serialize()
+    nums = numbers(e)
+    tw = [e.w(TMPEN), e.w(TMPEN + 2)]
+    logn = e.w(PENCOUNT)
+    ents = [rd(e, PENLIST + 4 * j, 4) for j in range(min(logn, 80))]
+    split = [sum(1 for r in ents if not r[2] & 0x80), sum(1 for r in ents if r[2] & 0x80)]
+    gp = nums["goals_by_period"]
+    rec = dict(game=n, fights_option=fights, frames=f, finished=g >= 4, optfights_at_end=e.w(OPTFIGHTS) if e.sa1 else None,
+               team_ids=nums["team_ids"], score=nums["score"], goals_by_period=gp, shots_by_period=nums["shots_by_period"],
+               overtime_played=any(d.get("p") == 3 for d in ev),
+               team_penalties_words=tw, team_penalty_minutes_words=[e.w(TMPENMIN), e.w(TMPENMIN + 2)],
+               log_count=logn, log_split_home_away=split,
+               log_entries=[dict(raw=r.hex(), period=(r[1] >> 6) + 1, secs=(r[0] | r[1] << 8) & 0x3FFF,
+                                 team="away" if r[2] & 0x80 else "home", place=r[2] & 0x7F, code=r[3],
+                                 name=PEN_NAMES.get(r[3], "?")) for r in ents],
+               words_sum_equals_log_count=tw[0] + tw[1] == logn, words_equal_log_split=tw == split,
+               calls_in_penbuf=calls, fight_episodes=eps,
+               summary_goals=e.w(SCORSUM) // 6, summary_bytes=e.w(SCORSUM), goals_by_period_sum=sum(gp["home"]) + sum(gp["away"]),
+               score_sum=nums["score"]["home"] + nums["score"]["away"],
+               scoring_summary=nums["scoring_summary"],
+               one_timers=nums["team_words"]["one-timers $17D6"], one_timer_goals=nums["team_words"]["one-timer goals $17DA"],
+               events=ev)
+    rec["summary_equals_goals_by_period"] = rec["summary_goals"] == rec["goals_by_period_sum"] == rec["score_sum"]
+    # the code at this game's end: X at the pad, read, compared with RAM
+    _, stats_im, ok = open_item(e, 5)
+    e.force = False
+    tl, final = show_code(e, stats_im)
+    code = dict(player_stats_reached=ok, shown_by_x_at_the_pad=tl["code_shown"], runs=tl["runs_kind_first_frame_count"][:8],
+                finished_code_at_frame=tl["first_frame_with_the_finished_code"], frame_counter_steps=tl["frame_counter_steps"])
+    if tl["code_shown"]:
+        (out / "pens_codes").mkdir(exist_ok=True)
+        final.save(out / "pens_codes" / f"g{n:03d}.png")
+        d = decode_image(final)
+        pr = payload_against_ram(e, d.get("payload_base45_hex"), data) if d.get("ok") else {}
+        code.update(decodes=d.get("ok"), fault=d.get("fault"), version=d.get("version"), level=d.get("level"), mask=d.get("mask"),
+                    rs_bad_blocks=d.get("rs_bad_blocks"), quiet_zone_modules=d.get("quiet_zone_modules"),
+                    characters=(d.get("segments") or [{}])[0].get("count"), bits_used=d.get("bits_used"), text=d.get("text"),
+                    header=pr.get("header"), payload_fault=pr.get("fault"), bytes_after_zero_runs=pr.get("bytes_after_zero_runs"),
+                    sections=[dict(id=x["id"], length=x["length"], equals_ram=x["equals_ram"], all_zero=x["all_zero"],
+                                   data_hex=x.get("data_hex"), found=x.get("found_in_memory")) for x in pr.get("sections", [])],
+                    sections_matching_ram=pr.get("sections_matching_ram"), sections_total=pr.get("sections_total"),
+                    fields_in_no_section=pr.get("basic_ram_fields_in_no_section"))
+        extra = {k2: v for k2, v in nums["other_builds_extra_statistics_addresses"].items()}
+        rec["extra_statistics_in_ram"] = extra
+        rec["team_checks_words_$17B6"] = nums["team_words"]["checks $17B6"]
+    rec["code"] = code
+    otg = rec["one_timer_goals"]
+    if keep and not (out / "end.state").exists() and (otg["home"] or otg["away"]) and 1 in ints and 2 in ints:
+        (out / "live.state").write_bytes(live)
+        (out / "int1.state").write_bytes(ints[1])
+        (out / "int2.state").write_bytes(ints[2])
+        (out / "end.state").write_bytes(end)
+        rec["kept_as_the_check_states"] = True
+    return rec
+
+
+def pens_start(rom, out):
+    import snes_60fps_cvc as cvc_mod
+    e = boot(rom)
+    e.force, e.sa1 = False, is_sa1(rom)
+    to_play(e, rom, out / "pens_boot")
+    found = e.w(OPTPEN)
+    e.setw(OPTPEN, 2)
+    mem = cvc_mod.Mem(e, str(rom))
+    pads = {}
+    for base, cnt in ((cvc_mod.CONT1TEAM, 5), (cvc_mod.PADSIDE, 5), (cvc_mod.C1PLAYER, 5), (cvc_mod.TEAMPADS, 2),
+                      (cvc_mod.PLAYERPAD, 12)):
+        for i in range(cnt):
+            pads[base + 2 * i] = mem.w(base + 2 * i)
+    live = e.serialize()
+    steps, clocks = [], []
+    for _ in range(240):
+        e.run(1)
+        steps.append(e.w(0x0ADB))
+        clocks.append(e.w(CLOCK))
+    info = dict(rom=Path(rom).name, penalties_option_found=found, optfights_found=e.w(OPTFIGHTS) if e.sa1 else None,
+                play_mode=e.w(PLAYMODE), teams=[e.w(HOME), e.w(VIS)],
+                timestep_0ADB_over_240_frames={str(v): steps.count(v) for v in sorted(set(steps))},
+                clock_seconds_run_in_240_frames=clocks[0] - clocks[-1])
+    return e, mem, pads, cvc_mod, live, info
+
+
+def pens(rom, out, games, first=0, fights=None, keep=False):
+    lowload.gentle()
+    data = Path(rom).read_bytes()
+    e, mem, pads, cvc_mod, live, info = pens_start(rom, out)
+    if not e.sa1:
+        fights = None
+    print(json.dumps(info), flush=True)
+    write(out, "pens_start.json", info)
+    with open(out / "pens.jsonl", "a") as fh:
+        for n in range(first, first + games):
+            rec = pens_game(e, data, live, n, fights, mem, pads, cvc_mod, out, keep)
+            rec["rom"] = Path(rom).name
+            fh.write(json.dumps(rec) + "\n")
+            fh.flush()
+            print(n, "frames", rec["frames"], "score", rec["score"], "pens words", rec["team_penalties_words"], "log", rec["log_count"],
+                  rec["log_split_home_away"], "ok" if rec["words_equal_log_split"] else "DIFFER", "| summary", rec["summary_goals"],
+                  "gbp", rec["goals_by_period_sum"], "ok" if rec["summary_equals_goals_by_period"] else "DIFFER",
+                  "| OT", rec["overtime_played"], "fights", rec["fight_episodes"], "1T goals", rec["one_timer_goals"],
+                  "| code", rec["code"].get("decodes"), rec["code"].get("sections_matching_ram"), "/", rec["code"].get("sections_total"),
+                  "at", rec["code"].get("finished_code_at_frame"), "kept" if rec.get("kept_as_the_check_states") else "", flush=True)
+            lowload.breathe()
+
+
+def pencap(rom, out, n=0):
+    """The logs filled in our copy's RAM at the start of a computer game: the penalty log's count 63 (entries of a
+    made-up pattern, the team words 32 / 31), the scoring summary 99 goals (594 bytes). Then the game: what the
+    counts, the team words and the entries past the end do."""
+    lowload.gentle()
+    data = Path(rom).read_bytes()
+    e, mem, pads, cvc_mod, live, info = pens_start(rom, out)
+
+    def cap(e):
+        for k in range(63):
+            for i, v in enumerate((k & 0xFF, 0, (0x80 if k % 2 else 0) | (1 + k % 17), 0x1C)):
+                e.setb(PENLIST + 4 * k + i, v)
+        e.setw(PENCOUNT, 63)
+        e.setw(TMPEN, 32)
+        e.setw(TMPEN + 2, 31)
+        for k in range(99):
+            for i, v in enumerate((k & 0xFF, 0, (0x80 if k % 2 else 0) | 2, 1 + k % 17, 0xFF, 0xFF)):
+                e.setb(SCORSUM + 2 + 6 * k + i, v)
+        e.setw(SCORSUM, 594)
+    before = None
+    res = dict(rom=Path(rom).name, start=info, set_at_the_start="penalty log count 63, team words 32 / 31; scoring summary 594 bytes (99 goals)")
+    e.unserialize(live)
+    after_log = dict(bytes_after_the_log_before=rd(e, PENLIST + 4 * 65, 16).hex(), bytes_after_the_summary_before=rd(e, SCORSUM + 2 + 600, 16).hex())
+    rec = pens_game(e, data, live, n, 0 if e.sa1 else None, mem, pads, cvc_mod, out, cap=cap)
+    e.unserialize(live)
+    res["game"] = {k: v for k, v in rec.items() if k not in ("events", "scoring_summary", "log_entries")}
+    res["events_with_a_count_changing"] = [d for d in rec["events"] if any(k in d for k in ("log", "tw", "ss", "score"))]
+    res["log_entries_62_on"] = rec["log_entries"][62:]
+    res.update(after_log)
+    write(out, "results_pencap.json", res)
+    print(json.dumps(res["game"])[:3000], flush=True)
+    for d in res["events_with_a_count_changing"]:
+        print(d, flush=True)
+
+
+def pens_calls(r):
+    """Each penalty call seen in PenBuf matched to the log entry that followed it (the same number and team, in
+    order); the calls with none, with what the events show next (a goal, the period's end)."""
+    logs = []
+    for d in r["events"]:
+        for raw in d.get("entries", []):
+            x = bytes.fromhex(raw)
+            logs.append(dict(f=d["f"], code=x[3], team="away" if x[2] & 0x80 else "home", used=False))
+    out = []
+    for cl in r["calls_in_penbuf"]:
+        if cl["code"] == 0x30:
+            continue
+        if cl["code"] == 0x2A and any(c2["code"] == 0x2C and c2["obj"] == cl["obj"] and 0 < c2["f"] - cl["f"] < 3000
+                                      for c2 in r["calls_in_penbuf"]):
+            continue                                     # the visiting fighter's entry: $2A re-coded $2C in its slot
+        m = next((g for g in logs if not g["used"] and g["f"] >= cl["f"] and g["code"] == cl["code"] and g["team"] == cl["team"]), None)
+        if m:
+            m["used"] = True
+            continue
+        nxt = [d for d in r["events"] if cl["f"] < d["f"] <= cl["f"] + 1500 and ("score" in d or "fight" in d)]
+        out.append(dict(game=r["game"], period=cl["p"] + 1, clock=cl["c"], code="$%02X" % cl["code"], name=PEN_NAMES.get(cl["code"]),
+                        team=cl["team"], place=cl["place"],
+                        next_1500_frames=[("goal %s at clock %d" % (d["score"], d["c"])) if "score" in d else "fight " + d["fight"]
+                                          for d in nxt][:4]))
+    return out, [g for g in logs if not g["used"]]
+
+
+def pensreport(outs):
+    for out in outs:
+        p = Path(out) / "pens.jsonl"
+        if not p.exists():
+            continue
+        recs = [json.loads(x) for x in p.read_text().splitlines() if x.strip()]
+        codes, cnames, unl, orphan = {}, {}, [], []
+        games = []
+        for r in recs:
+            for x in r["log_entries"]:
+                codes[x["name"]] = codes.get(x["name"], 0) + 1
+            for cl in r["calls_in_penbuf"]:
+                nm = PEN_NAMES.get(cl["code"])
+                cnames[nm] = cnames.get(nm, 0) + 1
+            u, o = pens_calls(r)
+            unl += u
+            orphan += [dict(game=r["game"], **g) for g in o]
+            same_time = {}
+            for x in r["log_entries"]:
+                same_time.setdefault((x["period"], x["secs"]), []).append(x["team"][0] + ":" + x["name"])
+            last10 = [x for x in r["log_entries"] if x["secs"] >= 290 and x["period"] <= 3]
+            gp = r["goals_by_period"]
+            games.append(dict(game=r["game"], fights_option=r["fights_option"], score=[r["score"]["home"], r["score"]["away"]],
+                              goals_by_period=[gp["home"], gp["away"]], overtime=r["overtime_played"],
+                              words=r["team_penalties_words"], log_count=r["log_count"], log_split=r["log_split_home_away"],
+                              penalties_agree=r["words_equal_log_split"] and r["words_sum_equals_log_count"],
+                              summary_goals=r["summary_goals"], goals_agree=r["summary_equals_goals_by_period"],
+                              fights=r["fight_episodes"], one_timer_goals=[r["one_timer_goals"]["home"], r["one_timer_goals"]["away"]],
+                              logged_at_the_same_second=[v for v in same_time.values() if len(v) > 1],
+                              logged_in_a_periods_last_10_s=len(last10),
+                              code_decodes=r["code"].get("decodes"), code_by_x_at_the_pad=r["code"].get("shown_by_x_at_the_pad"),
+                              code_sections_equal_ram=[r["code"].get("sections_matching_ram"), r["code"].get("sections_total")],
+                              code_finished_at_frame=r["code"].get("finished_code_at_frame"), characters=r["code"].get("characters")))
+        res = dict(folder=str(out), rom=recs[0].get("rom") if recs else None, games=len(recs),
+                   penalties_logged=sum(r["log_count"] for r in recs), logged_by_name=codes, calls_in_penbuf_by_name=cnames,
+                   team_words_total=sum(sum(r["team_penalties_words"]) for r in recs),
+                   games_where_words_differ_from_the_log=[g["game"] for g in games if not g["penalties_agree"]],
+                   goals_in_summaries=sum(r["summary_goals"] for r in recs),
+                   goals_by_period_total=sum(r["goals_by_period_sum"] for r in recs),
+                   games_where_summary_differs_from_goals_by_period=[g["game"] for g in games if not g["goals_agree"]],
+                   overtime_games=sum(g["overtime"] for g in games),
+                   overtime_goals=sum(r["goals_by_period"]["home"][3] + r["goals_by_period"]["away"][3] for r in recs),
+                   tied_at_the_end=sum(1 for g in games if g["score"][0] == g["score"][1]),
+                   games_with_a_one_timer_goal=[g["game"] for g in games if any(g["one_timer_goals"])],
+                   fights=sum(g["fights"] for g in games),
+                   games_with_penalties_logged_at_the_same_second=sum(1 for g in games if g["logged_at_the_same_second"]),
+                   penalties_logged_in_a_periods_last_10_s=sum(g["logged_in_a_periods_last_10_s"] for g in games),
+                   calls_never_logged=unl, log_entries_with_no_call_seen=orphan,
+                   codes_shown_by_x_at_the_pad=sum(1 for g in games if g["code_by_x_at_the_pad"]),
+                   codes_decoded=sum(1 for g in games if g["code_decodes"]),
+                   codes_with_every_section_equal_to_ram=sum(1 for g in games if g["code_sections_equal_ram"][1]
+                                                             and g["code_sections_equal_ram"][0] == g["code_sections_equal_ram"][1]),
+                   code_finished_at_frame={str(v): sum(1 for g in games if g["code_finished_at_frame"] == v)
+                                           for v in sorted({g["code_finished_at_frame"] or 0 for g in games})},
+                   characters_min_max=[min((g["characters"] or 0) for g in games), max((g["characters"] or 0) for g in games)] if games else None,
+                   per_game=games)
+        write(Path(out), "pens_summary.json", res)
+        print("=====", out)
+        for k, v in res.items():
+            if k != "per_game":
+                print(f"  {k}: {json.dumps(v)}")
+        for g in games:
+            print("   ", json.dumps(g))
+
+
 def write(out, name, res):
     (out / name).write_text(json.dumps(res, indent=1, default=str))
 
@@ -1511,6 +1920,8 @@ def main():
     mode = a[0]
     if mode == "report":
         return report(Path(a[1]))
+    if mode == "pensreport":
+        return pensreport(a[1:])
     rom, out = a[1], Path(a[2])
     out.mkdir(parents=True, exist_ok=True)
     if mode == "play":
@@ -1530,6 +1941,12 @@ def main():
         dense(rom, out)
     elif mode == "retail":
         retail(rom, out)
+    elif mode == "pens":
+        nums = [int(x) for x in a[3:] if x.isdigit()]
+        fights = next((FIGHTS[x.split("=")[1]] for x in a[3:] if x.startswith("fights=")), None)
+        pens(rom, out, nums[0] if nums else 1, nums[1] if len(nums) > 1 else 0, fights, "keep" in a[3:])
+    elif mode == "pencap":
+        pencap(rom, out, int(a[3]) if len(a) > 3 else 0)
     else:
         print(__doc__)
 
