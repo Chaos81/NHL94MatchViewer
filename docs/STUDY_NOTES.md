@@ -13581,3 +13581,32 @@ The user's first three games against GENS Bot 112 on the web page, recorded from
   against 29.2. As strong, a different mix (as GENS Bot 108 against 105): the user's choice.
 - REACT115 counted in two whole games (NHL94_REACT): it fires at most of their one-timer passes, 2 frames after the
   pass, the skater taken 18-32 from the puck's spot: a fair test, and nothing.
+- CHASE116 (2026-12-13, a player: the bot never burst for a loose puck and was outraced): C while the loose puck is
+  over 35 off and the skater is already moving at it, every 30 frames; about 56 bursts a game. 24 pairs against 112 on
+  the seeds of the 54-pair run: +0.38 +- 0.34 goals a game (3.56 against 3.19; the same seeds without it +0.42 +- 0.59
+  lower, noise), shots 19.0 against 18.2. No harm measured; in 114 since.
+- The goalie leading a carrier who cuts across (the same player: cross-crease goals get past its goalie; gk_cfg
+  "lead", frames of the carrier's sideways speed added to the puck's place within 60 of the goal line): worse in
+  380 played-out entries, 1,520 play-outs a version. Net against the base, goals per 100 entries: lead 5 -1.4 +- 0.6,
+  lead 10 -2.0 +- 0.7, lead 10 standing on the line -8.7 +- 1.2; in the 69 entries that ended in a deke -4.7 +- 1.8 /
+  -5.1 +- 2.0 / -26.1 +- 4.3 (a deke turns back: the lead goes the wrong way). Left off. No recorded cross-crease goal
+  against the bot's goalie yet: the next one recorded is the thing to look at.
+
+## NOSE4Web: white credits on the Genesis title (2026-12-13)
+
+`gen_white_credits_check.py` (each ROM in a process of its own: two copies of the core in one process share their
+state, and the first try compared nonsense). The trial ROM against retail: 88 bytes in 5 runs, two of them the option
+($FF210 0D10 -> 01D0); the rest is the power-on checksum switched off (the jsr at $300 to three nops, the routine at
+$FFAC0 blanked, the header's word $18E 5512 -> 52D5, which is the new ROM's true sum). So the build's first picture
+comes at frame 25 after power-on, retail's at 131.
+- The title, lined up at the first picture, 7,000 frames with no presses: 4,037 frames differ, one stretch, frames
+  910-4,946; every differing pixel is black where the other is white ($000 <-> $EEE, 4.36 million) or the fades of
+  the two (31,460); no other colour pair, so every page comes and goes on retail's frames. Letters white, edge black.
+- Every pause-menu item from one paused state loaded into retail and the build (a state holds no ROM): 14 items,
+  each opened, paged right eight times, A, DOWN held, C, B: 25,522 frames, none differ. (A computer game's state:
+  Player Cards crash from a saved state, in retail too.)
+- From power-on with a person on pad 1, the build against a control (the build with $FF210 put back to 0D10): the
+  title, Game Setup, both matchup pages, the game's menu, play, the pause menu and all 15 of its items below Resume
+  Game, each opened and paged (in the pictures: every Player Card of both teams, skaters, goalies and the team
+  cards, Record Holders, Period Stats; the pause items' own names were not read off): 79,840 frames; the only differing ones are the title's credits (190 in the first 1,100) and the 22
+  of its fade-out after START.

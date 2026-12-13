@@ -146,7 +146,7 @@ than out-reacting you.
 
 **And on defence?**
 - It chases and checks the puck carrier.
-- When it's behind the play, it bursts back.
+- When it's behind the play, it bursts back. It bursts for a loose puck too (since 13 December 2026: a player was outracing it).
 - It switches to a teammate who is between the puck and the net.
 
 The current version doesn't sit in the slot on purpose; some earlier versions (91, 97) did.
