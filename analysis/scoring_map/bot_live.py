@@ -105,7 +105,8 @@ class Live:
 
     def refresh(self):
         self.block = self.emu.read(*BLOCK)
-        for s in SCORE_WORDS:                               # the score (version 94 presses harder behind)
+        for s in SCORE_WORDS + (0xC2F2,):                   # the score (version 94 presses harder behind); BA_PS_flags: a
+                                                            # penalty shot under way (bot.py's PENSHOT, 2026-12-12)
             raw = self.emu.read(s, 2)
             if raw is not None:
                 self.score[s] = struct.unpack_from("<H", raw, 0)[0]
