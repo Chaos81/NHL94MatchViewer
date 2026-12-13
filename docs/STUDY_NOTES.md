@@ -13584,7 +13584,7 @@ The user's first three games against GENS Bot 112 on the web page, recorded from
 - CHASE116 (2026-12-13, a player: the bot never burst for a loose puck and was outraced): C while the loose puck is
   over 35 off and the skater is already moving at it, every 30 frames; about 56 bursts a game. 24 pairs against 112 on
   the seeds of the 54-pair run: +0.38 +- 0.34 goals a game (3.56 against 3.19; the same seeds without it +0.42 +- 0.59
-  lower, noise), shots 19.0 against 18.2. No harm measured; in 114 since.
+  lower, noise); 114's shots for 19.0 a game (18.2 without it), against 20.7 (20.3). No harm measured; in 114 since.
 - The goalie leading a carrier who cuts across (the same player: cross-crease goals get past its goalie; gk_cfg
   "lead", frames of the carrier's sideways speed added to the puck's place within 60 of the goal line): worse in
   380 played-out entries, 1,520 play-outs a version. Net against the base, goals per 100 entries: lead 5 -1.4 +- 0.6,
@@ -13602,7 +13602,8 @@ comes at frame 25 after power-on, retail's at 131.
 - The title, lined up at the first picture, 7,000 frames with no presses: 4,037 frames differ, one stretch, frames
   910-4,946; every differing pixel is black where the other is white ($000 <-> $EEE, 4.36 million) or the fades of
   the two (31,460); no other colour pair, so every page comes and goes on retail's frames. Letters white, edge black.
-- Every pause-menu item from one paused state loaded into retail and the build (a state holds no ROM): 14 items,
+- The pause menu from one paused state loaded into retail and the build (a state holds no ROM): its first 14 items
+  of 16 (reviewed 2026-12-13: the walk down the menu stopped at 14; the last two were opened against the control only),
   each opened, paged right eight times, A, DOWN held, C, B: 25,522 frames, none differ. (A computer game's state:
   Player Cards crash from a saved state, in retail too.)
 - From power-on with a person on pad 1, the build against a control (the build with $FF210 put back to 0D10): the
@@ -13611,8 +13612,7 @@ comes at frame 25 after power-on, retail's at 131.
   cards, Record Holders, Period Stats; the pause items' own names were not read off): 79,840 frames; the only differing ones are the title's credits (190 in the first 1,100) and the 22
   of its fade-out after START.
 - Round 2 (the two nibbles at $FF210: letters, edge; edge 0 see-through), mode `colours`: the control, the passed
-  white build (its difference from the control marks every text pixel: 7,920 different places over the roll, the
-  credits scroll) and the new build in step. Both trials: the same 4,037 frames (910-4,946); at the 4,019 frames at
+  white build (its difference from the control marks every text pixel: 7,920 different places over the roll) and the new build in step. Both trials: the same 4,037 frames (910-4,946); at the 4,019 frames at
   full brightness all 2,759,516 letter pixels in the letter colour ($EEE white; row 1's colour 15, $A22, drawn
   2020AC); no changed pixel outside the text on any frame; after START 22 frames differ (1,606 pixels, all text),
   none from the 23rd. 0FD0: all 1,602,515 edge pixels black. 0100 (no edge): the edge pixels show the picture (the
@@ -13635,3 +13635,8 @@ followed), each start played out 6 times a version, 220 frames. 24 games, 434 mo
 - So against a replayed cross-crease move the bot's goalie halves the computer's rate, and there is no weakness by
   position to fix. A replay is a weaker attack than a person (14% on the computer's goalie here, people 42%): what a
   person does to beat it is not in this test. Variants (lead, depth) not run: 6% leaves little to find.
+- `gen_swerve_rollout.py` (the user: skating side to side close in, he scores once past the bot's goalie; top people
+  slide the goalie across early): a scripted attacker for that move. Not working: the bot's own swerve scored 0 of 38
+  on its goalie, and the script's shot is taken in 0-30% of play-outs (it stays in its approach; the cause not found).
+  The goalie's answer is in bot.py untested (gk_cfg "lead" with "lead_side": only a carrier skating mostly sideways).
+  Wanted: the user's own presses doing it, from a recorded game, replayed as the attacker.
