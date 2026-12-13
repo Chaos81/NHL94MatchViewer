@@ -22,7 +22,7 @@ from emu import Emu
 from lowload import breathe, gentle
 from paths import RUNS, WORK
 
-BASE = 112
+BASE = 114
 WINDOW, SEEDS, COOL, LINE = 300, 4, 200, 178
 R = lambda k: 0xB04A + k * 0x80   # noqa: E731
 # a variant: the Home bot's settings changed from the moment on

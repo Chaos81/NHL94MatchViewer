@@ -85,7 +85,7 @@ import math
 
 # the version bot_run.py, bot_live.py and the web page (play_bot/) play unless told otherwise (103 since 2026-12-10: 99 with the slapshot's aim in screen directions at the bottom net, SLAP103; 99 from 2026-12-09, 89 from 2026-12-07;
 # the history in bot_run.py's VERSION line)
-DEFAULT_VERSION = 112         # 2026-12-12 (the user): 110 taking its goalie against a carrier coming in (GK112); 24 pairs against 110: +2.31 +- 0.41 goals a game
+DEFAULT_VERSION = 114         # 2026-12-12 (the user): 112 noticing a person in goal who stops its close shots, then a swerve across the slot or a one-timer pass on 15% of attacks (WISE114; level with 112 in 24 pairs at 40%); 112: 110 taking its goalie against a carrier coming in (GK112); 24 pairs against 110: +2.31 +- 0.41 goals a game
 SNES_VERSION = 99           # the SNES bot's base (snes_bot.py; 103's screen-direction aim not yet tested on the SNES)
 
 BASE, SZ = 0xB04A, 0x80

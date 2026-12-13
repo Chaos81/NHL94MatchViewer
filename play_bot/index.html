@@ -67,7 +67,7 @@
     <button id="fullscreen" disabled title="The game on the whole screen (Esc, or a double-click on the game, leaves it)">Full screen</button>
     <span class="muted" id="setupnote"></span>
   </div>
-  <div id="skill" title="GENS Bot 112's two sharpest habits. 100% is the bot at its best; lower makes it more beatable. They take effect at once.">
+  <div id="skill" title="The bot's sharpest habits. 100% is the bot at its best; lower makes it more beatable. They take effect at once.">
     <label id="sk_cbon_l" title="Unticked, the bot never throws the CB check (B just after C): every body check is a plain C check"><input type="checkbox" id="sk_cb_on" checked> CB checks</label>
     <label id="sk_cb_l" title="How often it picks the right body check for the two players' weights: a plain C check into a carrier 2 or more Weight points heavier, the CB check (B just after C) into anyone else. The rest of the time it throws the wrong one">Check choice <input type="range" id="sk_cb" min="0" max="100" step="5" value="100"> <span id="sk_cb_v">100%</span></label>
     <label title="How often it plays its goalie as well as it can when you carry in. The rest of the time it leaves him to the computer, takes him late, or stands him too deep or too far out">Goalie control <input type="range" id="sk_gk" min="0" max="100" step="5" value="100"> <span id="sk_gk_v">100%</span></label>
@@ -116,9 +116,9 @@ const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const BOT_PY = "../analysis/scoring_map/bot.py";
 const GEN_PY = ["../analysis/scoring_map/gen_play_frames.json", "../analysis/scoring_map/gen_ot_passes.json", "../analysis/scoring_map/gen_ea_frames.json"];        // people's Genesis goals frame by frame (GENS Bot 105)
 const SNES_PY = ["../analysis/scoring_map/snes_view.py", "../analysis/scoring_map/snes_bot.py", "../analysis/scoring_map/snes_deke_templates.json", "../analysis/scoring_map/snes_play_frames.json"];
-const RECENT = [112, 110, 109, 108, 105, 103, 102, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 84, 80, 75, 72, 68];              // offered when bot.py has them
-const KEPT = [112, 110, 109, 108, 105];                                          // (bot.py names these in one line, not as self.vN)
-const STYLE = { 110: "leaves its goalie to the computer", 109: "no EA Special", 102: "floater" };                                      // other styles, about as strong as the default
+const RECENT = [114, 112, 110, 109, 108, 105, 103, 102, 99, 98, 97, 96, 95, 94, 93, 92, 91, 90, 89, 88, 87, 84, 80, 75, 72, 68];              // offered when bot.py has them
+const KEPT = [114, 112, 110, 109, 108, 105];                                          // (bot.py names these in one line, not as self.vN)
+const STYLE = { 112: "no tricks against a person in goal", 110: "leaves its goalie to the computer", 109: "no EA Special", 102: "floater" };                                      // other styles, about as strong as the default
 // the bot's buttons -> RetroPad indexes on controller 2 (Genesis Plus GX: Genesis A = Y, B = B, C = A)
 const PAD = { UP: 4, DOWN: 5, LEFT: 6, RIGHT: 7, A: 1, B: 0, C: 8 };
 // the SNES bot's buttons -> RetroPad (Snes9x: B 0, Y 1, A 8)
