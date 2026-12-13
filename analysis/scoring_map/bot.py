@@ -800,8 +800,10 @@ PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, 
 WISE114 = {"close": 75, "after": 30, "wait": 90, "stops": 2, "p": 0.4, "tricks": ("pass", "early", "side"),
            "early": (50, 95, 55), "near": 1.6, "rate": 0.5}
 # How well the bot plays two things it does better than people (2026-12-12, the user's idea after two games against 112:
-# a dial for each; 1.0 is the play as it was). "cb": the share of its bursts into a carrier thrown as the CB check (B a
-# few frames into the burst: the computer's checking formula, clear of the weight bug); the rest are plain C checks.
+# a dial for each; 1.0 is the bot at its best). "cb": the share of its bursts into a carrier for which it picks the right
+# check by the two weights (the plain C check into a carrier 2+ Weight points heavier, else the CB check: B a few frames
+# into the burst, the computer's checking formula); the rest of the time it throws the other one. (Until this dial the
+# bot threw the CB check every time.)
 # "gk": the share of carriers coming in against whom it plays its goalie as well as it can, "gk_break" the same on a
 # breakaway (none of its skaters within GK112 "near" of the carrier or goal-side of him within "ahead"); on the rest it
 # plays one of the "poor" ways, picked once for that carrier: "none" leaves the goalie to the computer, "late" takes him
@@ -980,7 +982,7 @@ class Bot:
             r = rec(k)
             P[k] = dict(x=e.sw(r), y=e.sw(r + 0x14), z=e.sw(r + 0x18), vx=e.sw(r + 0x28) / 4096, vy=e.sw(r + 0x2A) / 4096,
                         pos=e.b(r + 0x35), flags=e.b(r + 0x62), face=e.b(r + 0x55) & 7, left=e.b(r + 0x76) & 1,
-                        anim=e.w(r + 0x58), shp=e.b(r + 0x6C))
+                        anim=e.w(r + 0x58), shp=e.b(r + 0x6C), wt=e.b(r + 0x67))
         own = e.w(PUCKC)
         return P, (own if own < 12 else None)
 
@@ -3021,7 +3023,16 @@ class Bot:
                 # version 46: the CB check on purpose (people throw a quarter of their checks as CB, landing 43%
                 # against C's 33%): B a few frames into the burst, DEF46 "cb" of the time
                 self.cb_pick = self.version in (46, 47, 48, 49, 50) and self.rng.random() < (DEF47["cb"] if self.version in (47, 48, 49, 50) else DEF46["cb"])
-                self.cb_ok = SKILL112["cb"] >= 1 or self.rng.random() < SKILL112["cb"]   # SKILL112: the rest plain C checks
+                # the right check by the weights (GENESIS_MECHANICS 7.2; 2026-12-12, the user: the dial is how often
+                # it chooses right, not how often it throws the CB): a carrier 2+ Weight points (16 in the working
+                # byte) heavier than the checker falls to a person's plain C check, the byte sum wrapping; anyone
+                # else to the CB check, the computer's formula. SKILL112 "cb" of the time the right one, else the other
+                self.cb_ok = True
+                if "wt" in P[me] and "wt" in P[owner]:      # (the SNES reader gives no weights: the CB check as before)
+                    heavier = P[owner]["wt"] - P[me]["wt"]
+                    right = SKILL112["cb"] >= 1 or self.rng.random() < SKILL112["cb"]
+                    self.cb_ok = (heavier < 16) == right
+                    self.note("check", cb=self.cb_ok, heavier=heavier, right=right)
             if (self.version >= 21 and self.version not in (32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50)
                     or self.version in (46, 47, 48, 49, 50) and getattr(self, "cb_pick", False)) and getattr(self, "cb_at", -1) == self.frame \
                     and getattr(self, "cb_ok", True):
