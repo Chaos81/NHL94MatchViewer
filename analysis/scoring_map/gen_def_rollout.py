@@ -27,6 +27,13 @@ WINDOW, SEEDS, COOL, LINE = 300, 4, 200, 178
 R = lambda k: 0xB04A + k * 0x80   # noqa: E731
 # a variant: the Home bot's settings changed from the moment on
 VARIANTS = {
+    # the receiver covered before the goalie is taken (people: 4% of slot passes one-timed with the defender on him)
+    "cover first": {"cover113": True, "cover_cfg": {"mate": None}, "gk_cfg": {"yield": 50}},
+    "cover first, on him": {"cover113": True, "cover_cfg": {"mate": None, "off": 4, "there": 3, "burst": 25}, "gk_cfg": {"yield": 50}},
+    "cover first, goalie late": {"cover113": True, "cover_cfg": {"mate": None}, "gk_cfg": {"yield": 30}},
+    "goalie leaves at a pass": {"gk_cfg": {"stay": 0}},                 # as 112 was until 2026-12-12 (the base stays: "stay" 160)
+    "goalie on a pass threat": {"gk_cfg": {"pt_zone": 178}},            # taken too when a receiver waits in the slot
+    "goalie on a pass threat, tight": {"gk_cfg": {"pt_zone": 140, "pt_slot": 80, "pt_mid": 45}},
     "goalie from farther": {"gk_cfg": {"out": 170, "mid": 110}},        # (the base 112: within 120 out, 70 of the middle)
     "goalie 20 out": {"gk_cfg": {"depth": 20.0}},                       # (the base: 14 out on the line to the puck)
     "goalie 10 out": {"gk_cfg": {"depth": 10.0}},

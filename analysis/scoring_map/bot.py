@@ -842,7 +842,21 @@ def set_skill(text):
 
 set_skill(_os.environ.get("NHL94_BOT_SKILL"))
 GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 60, "depth": 14.0, "tol": 2.5, "loose": 70,
-         "take": "B", "leave": "B"}        # the SNES: X takes the goalie (snes_bot `gk`)
+         "take": "B", "leave": "B",
+         # 2026-12-12, the user's three games against 112: all 28 of his one-timers were struck with the computer in
+         # goal, 9 of them after the bot had left its goalie at the pass (the carrier no longer had the puck, so the
+         # threat was over and it tapped B). "stay": in goal already, it stays while the loose puck (a pass) is within
+         # this of the net. "pt_zone" / "pt_slot" / "pt_mid" (0: off; a trial): it also takes the goalie when their
+         # carrier is within pt_zone of the goal line and one of their skaters waits within pt_slot of it, pt_mid of
+         # the middle (the one-timer's receiver)
+         "stay": 160, "pt_zone": 0, "pt_slot": 100, "pt_mid": 60,
+         # (16 games of play-outs, 488 entries: staying +0.1 +- 0.4 goals per 100 entries against leaving, the pass
+         # threat -0.8 +- 0.5 and +0.2 +- 0.4: nothing; a third of the goals against came with the bot in goal.)
+         # "yield" (0: off; a trial): no goalie while one of theirs waits in the slot (COVER113's receiver) and their
+         # carrier is farther out than this: the skater is left to cover the receiver. People's games: the defender's
+         # own skater within 25 of the receiver at a pass to the slot, a one-timer followed 4% of 101 passes and a
+         # goal 1%; elsewhere 22-26% and 9-15%; with the defender in goal 44% and 26% (95 passes)
+         "yield": 0}        # the SNES: X takes the goalie (snes_bot `gk`)
 # Trial 113 (2026-12-12): the one-timer's receiver covered. One-timers are the second source of goals against the
 # bot's defence (122 of 514 in gen_def_rollout.py). Their carrier in our zone and one of theirs without the puck
 # within "slot" of the spot "front" out from our net: the bot's skater stands "off" from him on the line to the
@@ -1179,7 +1193,21 @@ class Bot:
                         if d < G["near"] or (sn * (P[k]["y"] - c["y"]) > 0 and d < G["ahead"]):
                             threat = False
                             break
-            if not threat and getattr(self, "gk_on", -999) == self.frame - 1 and out <= G["out"] + 20 and me == gk:
+            if threat and G.get("yield") and out > G["yield"]:
+                V = self.cover_cfg
+                sx, sy = 0.0, ny - sn * V["front"]
+                if any(k != owner and P[k]["pos"] not in (0, 0xFF)
+                       and math.hypot(P[k]["x"] - sx, P[k]["y"] - sy) < V["slot"] for k in self.theirs):
+                    threat = False
+                    self.gk_on = -999               # (and out of the goal if in it)
+            if not threat and G.get("pt_zone") and out <= G["pt_zone"]:
+                for k in self.theirs:               # a receiver waiting in the slot: the one-timer pass threatens
+                    if k != owner and P[k]["pos"] not in (0, 0xFF) and abs(P[k]["x"]) <= G["pt_mid"] \
+                            and abs(ny - P[k]["y"]) <= G["pt_slot"]:
+                        threat = True
+                        break
+            if not threat and getattr(self, "gk_on", -999) == self.frame - 1 and me == gk \
+                    and out <= max(G["out"], G.get("pt_zone", 0)) + 20:
                 threat = True                       # once in goal, to the end of his chance
             if threat and (SKILL112["gk"] < 1 or SKILL112["gk_break"] < 1):
                 if self.frame - getattr(self, "gk_seen", -999) > SKILL112["gap"]:   # a new carrier coming in: how well?
@@ -1197,8 +1225,8 @@ class Bot:
                     if self.gk_way:
                         self.note("gk poor", way=self.gk_way, alone=alone)
                 self.gk_seen = self.frame
-        elif owner is None and me == gk and math.hypot(pk["x"], pk["y"] - ny) < G["loose"]:
-            threat = True                           # a loose puck by the net: stay
+        elif owner is None and me == gk and math.hypot(pk["x"], pk["y"] - ny) < max(G["loose"], G.get("stay", 0)):
+            threat = True                           # a loose puck by the net, or their pass in the zone: stay
         if me == gk:
             if owner == me:
                 return None
