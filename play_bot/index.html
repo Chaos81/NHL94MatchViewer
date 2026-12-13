@@ -115,7 +115,7 @@ const EJS_DATA = "https://cdn.emulatorjs.org/4.2.3/data/";             // pinned
 const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.8/full/";
 const BOT_PY = "../analysis/scoring_map/bot.py";
 const GEN_PY = ["../analysis/scoring_map/gen_play_frames.json", "../analysis/scoring_map/gen_ot_passes.json", "../analysis/scoring_map/gen_ea_frames.json"];        // people's Genesis goals frame by frame (GENS Bot 105)
-const SNES_PY = ["../analysis/scoring_map/snes_view.py", "../analysis/scoring_map/snes_bot.py", "../analysis/scoring_map/snes_deke_templates.json", "../analysis/scoring_map/snes_play_frames.json"];
+const SNES_PY = ["../analysis/scoring_map/snes_view.py", "../analysis/scoring_map/snes_bot.py", "../analysis/scoring_map/snes_deke_templates.json", "../analysis/scoring_map/snes_play_frames.json", "../analysis/scoring_map/snes_ot_passes.json"];
 const RECENT = [114, 112, 110, 109, 108, 105, 103, 102];   // (versions under 100 taken off the menu 2026-12-12, the user)              // offered when bot.py has them
 const KEPT = [114, 112, 110, 109, 108, 105];                                          // (bot.py names these in one line, not as self.vN)
 const STYLE = { 112: "no tricks against a person in goal", 110: "leaves its goalie to the computer", 109: "no EA Special", 102: "floater" };                                      // other styles, about as strong as the default
@@ -189,7 +189,7 @@ async function fillVersions() {
 }
 // The SNES bot (snes_bot.py) is its own bot, built on the Genesis one's version 99 with SNES additions (the one-timer
 // aim; SNES Bot 2: careful round the goalie; 3: the lane slapshot now and then, snes_bot.py): one choice, named for itself, so the same number doesn't stand for two bots (2026-12-10, the user).
-const SNES_BOT = "SNES Bot 7", SNES_BASE = 99;   // 1: no careful; 2: careful; 3: the lane slapshot, rarely (2026-12-10); 4: people's deke, gated on the goalie, and the aim held through the release (2026-12-11); 5: no backhand from over 40 out (2026-12-12); 6: people's goals followed frame by frame (2026-12-12)
+const SNES_BOT = "SNES Bot 8", SNES_BASE = 99;   // 1: no careful; 2: careful; 3: the lane slapshot, rarely (2026-12-10); 4: people's deke, gated on the goalie, and the aim held through the release (2026-12-11); 5: no backhand from over 40 out (2026-12-12); 6: people's goals followed frame by frame (2026-12-12)
 async function snesVersions() {
   await botTextP.catch(() => {});
   const sel = $("version");

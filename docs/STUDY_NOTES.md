@@ -13640,3 +13640,5 @@ followed), each start played out 6 times a version, 220 frames. 24 games, 434 mo
   on its goalie, and the script's shot is taken in 0-30% of play-outs (it stays in its approach; the cause not found).
   The goalie's answer is in bot.py untested (gk_cfg "lead" with "lead_side": only a carrier skating mostly sideways).
   Wanted: the user's own presses doing it, from a recorded game, replayed as the attacker.
+- SNES Bot 8 (2026-12-13, the user's choice): SNES Bot 7 with people's one-timer pass (snes_bot `otp`, now on by
+  default; `otp=0` in snes_bot_vs / snes_bot_run is SNES Bot 7). The page loads snes_ot_passes.json; one SNES bot there.

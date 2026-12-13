@@ -74,8 +74,8 @@ from the side for the rebound, then the open near post), only when no defender i
 Bot 109 is 110 without it.
 GENS Bot 102, marked "floater" in the menu, plays like the default but often skates across the crease for a
 backside floater: about as strong, a different style to face.
-On the SNES there is one bot, "SNES Bot 7": built on GENS Bot 99 with SNES additions (2 keeps clear of the goalie,
-3 now and then takes the one slapshot that scores on the SNES, 4 dekes the way people do, 5 doesn't shoot long backhands, 6 follows people's goals frame by frame, 7 takes its own goalie with X when you come in on its net (Goalie option on Manual; against SNES Bot 6 it gave up less than half the goals);
+On the SNES there is one bot, "SNES Bot 8": built on GENS Bot 99 with SNES additions (2 keeps clear of the goalie,
+3 now and then takes the one slapshot that scores on the SNES, 4 dekes the way people do, 5 doesn't shoot long backhands, 6 follows people's goals frame by frame, 7 takes its own goalie with X when you come in on its net (Goalie option on Manual; against SNES Bot 6 it gave up less than half the goals), 8 makes people's one-timer pass (as strong as 7 in 48 paired games, four times the one-timer shots);
 its own version numbers from here on: a GENS Bot and a SNES Bot with the same number are different bots).
 
 **How good is the SNES bot?**
