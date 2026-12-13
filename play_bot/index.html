@@ -20,7 +20,8 @@
   p { margin: 6px 0; }
   .muted { color: #9aa3ad; }
   #skill { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; margin: -6px 0 14px; font-size: 13px; }
-  #skill[hidden] { display: none; }
+  #skill [hidden] { display: none; }
+  #skillnote { flex-basis: 100%; margin: 0; }
   #skill input { vertical-align: middle; width: 110px; }
   #setup { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 14px 0; padding: 12px 14px;
            background: #1a1f25; border: 1px solid #2a313a; border-radius: 8px; }
@@ -67,9 +68,15 @@
     <span class="muted" id="setupnote"></span>
   </div>
   <div id="skill" title="GENS Bot 112's two sharpest habits. 100% is the bot at its best; lower makes it more beatable. They take effect at once.">
-    <label title="How many of its body checks are the CB check (B just after C: it lands more often) rather than a plain C check">CB checks <input type="range" id="sk_cb" min="0" max="100" step="5" value="100"> <span id="sk_cb_v">100%</span></label>
+    <label id="sk_cb_l" title="How many of its body checks are the CB check (B just after C: it lands more often) rather than a plain C check">CB checks <input type="range" id="sk_cb" min="0" max="100" step="5" value="100"> <span id="sk_cb_v">100%</span></label>
     <label title="How often it plays its goalie as well as it can when you carry in. The rest of the time it leaves him to the computer, takes him late, or stands him too deep or too far out">Goalie control <input type="range" id="sk_gk" min="0" max="100" step="5" value="100"> <span id="sk_gk_v">100%</span></label>
     <label title="The same, when you are in alone on a breakaway">Goalie on breakaways <input type="range" id="sk_gk_break" min="0" max="100" step="5" value="100"> <span id="sk_gk_break_v">100%</span></label>
+    <p class="muted" id="skillnote">How sharp the bot is at the things it does better than most people. 100% is the bot at its best; lower is easier
+      to beat. <span id="sk_cb_t"><b>CB checks</b>: how many of its body checks are the CB check (B just after C, which lands more often)
+      rather than a plain C check. </span><b>Goalie control</b>: with the Goalie option on Manual, the bot takes its own goalie when you
+      carry in and squares him to the puck; this is how often it does that well. The rest of the time it leaves him to the computer,
+      takes him late, or stands him too deep or too far out. <b>Goalie on breakaways</b>: the same, when you are in alone.
+      Changes take effect at once and are remembered in this browser.</p>
   </div>
 
   <div id="status">Choose your ROM to start.</div>
@@ -213,7 +220,7 @@ async function loadBot() {
   pyStep = wb.step; pyReset = wb.reset; pyStepSnes = wb.step_snes; pyResetSnes = wb.reset_snes;
 }
 
-// ---------- the skill sliders (GENS; 2026-12-12, the user: sliders for the goalie control and the CB checks) ----------
+// ---------- the skill sliders (the goalie's on both systems, the CB check's GENS only; 2026-12-12, the user: sliders for the goalie control and the CB checks) ----------
 // bot.py's SKILL112 shares, 0 to 1. Kept in this browser; ?skill=cb:0.5+gk:0.7+gk_break:0.5 in the address sets them too.
 let pySkill = null;
 const SKILLS = ["cb", "gk", "gk_break"];
@@ -231,8 +238,8 @@ function applySkill() {
   const now = {};
   for (const k of SKILLS) { now[k] = +$("sk_" + k).value / 100; $("sk_" + k + "_v").textContent = $("sk_" + k).value + "%"; }
   try { localStorage.setItem("nhl94bot_skill", JSON.stringify(now)); } catch (e) {}
-  $("skill").hidden = system === SNES;
-  if (pySkill) pySkill(system === SNES ? "cb:1+gk:1+gk_break:1" : SKILLS.map(k => k + ":" + now[k]).join("+"));
+  $("sk_cb_l").hidden = $("sk_cb_t").hidden = system === SNES;            // the CB check is the Genesis game's; the goalie is both bots'
+  if (pySkill) pySkill(SKILLS.map(k => k + ":" + (k === "cb" && system === SNES ? 1 : now[k])).join("+"));
 }
 readSkill();
 for (const k of SKILLS) {
@@ -640,7 +647,7 @@ let botReady = null, started = false;
 function start(name, buf) {
   system = /\.(sfc|smc|fig|swc)$/i.test(name) ? SNES : GEN;
   if (system === SNES) snesVersions();
-  $("skill").hidden = system === SNES;
+  $("sk_cb_l").hidden = $("sk_cb_t").hidden = system === SNES;
   // the ROM button stays, as Change ROM (2026-12-12, the user: change the ROM or the system without reloading by hand)
   started = true;
   $("lastrom").hidden = true;

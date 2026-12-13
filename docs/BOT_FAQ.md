@@ -188,6 +188,6 @@ the easy way.
 EmulatorJS is GPL-3.0, and Genesis Plus GX and Snes9x are licensed for non-commercial use, so the page stays free. NHL '94
 isn't included: bring your own copy.
 
-## Can I make GENS Bot 112 a little less sharp?
+## Can I make the bot a little less sharp?
 
-Yes, with the three sliders under the Bot menu (GENS only; they take effect at once and are remembered in your browser). Each runs from 0 to 100%, and 100% is the bot at its best: **CB checks** (how many of its checks are the CB check rather than a plain C check), **Goalie control** (how often it plays its goalie as well as it can against a carrier coming in) and **Goalie on breakaways** (the same when you are in alone). On the rest it leaves the goalie to the computer, takes him late, or stands him too deep or too far out. `?skill=cb:0.5+gk:0.7+gk_break:0.5` in the address sets them too.
+Yes, with the sliders under the Bot menu (the two goalie sliders on both systems, CB checks on the Genesis only; they take effect at once and are remembered in your browser). Each runs from 0 to 100%, and 100% is the bot at its best: **CB checks** (how many of its checks are the CB check rather than a plain C check), **Goalie control** (how often it plays its goalie as well as it can against a carrier coming in) and **Goalie on breakaways** (the same when you are in alone). On the rest it leaves the goalie to the computer, takes him late, or stands him too deep or too far out. `?skill=cb:0.5+gk:0.7+gk_break:0.5` in the address sets them too.

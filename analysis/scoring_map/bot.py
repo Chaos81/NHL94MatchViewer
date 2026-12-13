@@ -789,6 +789,16 @@ PENSHOT = {"depth": float(_os.environ.get("NHL94_PS_DEPTH") or 14), "tol": 2.5, 
 # of our net, within "mid" of the middle, coming in, and ("alone") none of our skaters within "near" of him or goal
 # side within "ahead": B held until the pad has the goalie (17 frames), then PENSHOT's line from the net's middle to
 # the puck, "depth" out. No threat any more: B tapped to go back to a skater.
+# Trial 114 (2026-12-12, the user after three games against 112: a person who takes his goalie and stops the bot's
+# dekes close in knows they are scripted; the bot should notice and, under half the time, try something he doesn't
+# expect). Noticed: each of the bot's shots from within "close" of the net with a person in that goal at the shot or
+# within "after" frames of it, and whether it scored ("wait" frames on). Wary from "stops" such shots stopped, while
+# the stops outnumber the goals. Wary, each visit to the attacking zone is, "p" of the time, played with one trick:
+# "pass" (people's one-timer pass, OTPASS, offered more freely: "near" and "rate" times its limits, every frame),
+# "early" (the wrist shot from "early" out, before the goalie is set: out from, to, off the middle) or "side" (a
+# right-hander's breakaway deke to the other side; a left-hander plays "early").
+WISE114 = {"close": 75, "after": 30, "wait": 90, "stops": 2, "p": 0.4, "tricks": ("pass", "early", "side"),
+           "early": (50, 95, 55), "near": 1.6, "rate": 0.5}
 # How well the bot plays two things it does better than people (2026-12-12, the user's idea after two games against 112:
 # a dial for each; 1.0 is the play as it was). "cb": the share of its bursts into a carrier thrown as the CB check (B a
 # few frames into the burst: the computer's checking formula, clear of the weight bug); the rest are plain C checks.
@@ -855,9 +865,12 @@ class Bot:
         self.gk_cfg = dict(GK112)
         self.cover113 = version == 113             # trial 113: 112 covering the one-timer's receiver (COVER113)
         self.cover_cfg = dict(COVER113)
-        if version == 113:
+        self.wise114 = version == 114               # trial 114: 112 noticing a person in goal who stops it (WISE114)
+        self.w_stops = self.w_goals = 0
+        self.w_trick, self.w_rolled = None, False
+        if version in (113, 114):
             self.gk112 = True
-        if version in (111, 112, 113):
+        if version in (111, 112, 113, 114):
             version = 110
         self.nn105 = version == 105                 # 105: 103 following people's goals frame by frame (NN105)
         self.nn105_cfg = dict(NN105)
@@ -982,6 +995,8 @@ class Bot:
                 self.diff = (h - w) if self.mine[0] == 0 else (w - h)
             except KeyError:
                 self.diff = 0
+        if self.wise114:
+            self.wise_watch(e, P)
         self.ps = PENSHOT["on"] and self.penshot(e, P)
         # at a penalty shot a skater sent off the ice can keep the person flag (the SNES): the one on the ice is ours
         me = next((k for k in self.mine if P[k]["flags"] & 8 and not (self.ps and P[k]["pos"] == 0xFF)), None)
@@ -1211,8 +1226,78 @@ class Bot:
             return []
         return pad(dir_to(tx - m["x"], ty - m["y"]))
 
+    def wise_watch(self, e, P):
+        """Trial 114: a person in their goal stopping our shots from close in (WISE114)."""
+        W = WISE114
+        g = next((k for k in self.theirs if P[k]["pos"] == 0), None)
+        person = g is not None and bool(P[g]["flags"] & 8)
+        try:
+            score = e.w(0xC6DA if self.team == 0 else 0xCA3E)
+        except KeyError:
+            score = 0
+        if g is not None:
+            ny = NET_Y if P[g]["y"] > 0 else -NET_Y
+            self.w_out = math.hypot(P[PUCK]["x"], P[PUCK]["y"] - ny)
+        self.w_person, self.w_score = person, score
+        pend = getattr(self, "w_pend", None)
+        if pend:
+            if person and self.frame - pend[0] <= W["after"]:
+                pend[1] = True
+            if self.frame - pend[0] >= W["wait"]:
+                if pend[1]:
+                    goal = score > pend[2]
+                    self.w_goals += goal
+                    self.w_stops += not goal
+                    self.note("wise seen", goal=goal, stops=self.w_stops, goals=self.w_goals)
+                self.w_pend = None
+
+    def wise(self, P, me, s, g):
+        """Trial 114: wary of a person in goal, a trick on some visits to the attacking zone; None: the usual play."""
+        W, m = WISE114, P[me]
+        ax, ay = s * m["x"], s * m["y"]
+        if ay < 89:
+            self.w_trick, self.w_rolled = None, False
+            return None
+        if self.w_stops < W["stops"] or self.w_stops <= self.w_goals or self.ps or g is None:
+            return None
+        if not self.w_rolled:
+            self.w_rolled = True
+            self.w_trick = self.rng.choice(W["tricks"]) if self.rng.random() < W["p"] else None
+            if self.w_trick == "side" and m["left"]:
+                self.w_trick = "early"
+            if self.w_trick:
+                self.note("wise trick", trick=self.w_trick, ax=round(ax), ay=round(ay))
+        t = self.w_trick
+        if t is None or self.phase not in ("carry", "free", "nn"):
+            return None
+        out = NET_Y - ay
+        if t == "pass" and self.otp_on:
+            cfg = self.otp_cfg
+            self.otp_cfg = dict(cfg, near=cfg["near"] * W["near"], rate=cfg["rate"] * W["rate"], every=1)
+            try:
+                play = self.otpass(P, me, s, g)
+            finally:
+                self.otp_cfg = cfg
+            if play is not None:
+                self.w_trick = None
+                self.note("wise pass")
+            return play
+        if t == "early" and W["early"][0] <= out <= W["early"][1] and abs(ax) < W["early"][2] and s * m["vy"] > 0:
+            self.w_trick = None
+            self.phase, self.t = "wrist", 0
+            self.note("wrist start", ax=round(ax), ay=round(ay), wise=True)
+            return None
+        if t == "side" and getattr(self, "bk92", False):
+            self.side = -getattr(self, "side", 1)
+            self.w_trick = None
+            self.note("wise side", side=self.side)
+        return None
+
     def note(self, what, **kw):
         self.log.append(dict(f=self.frame, ev=what, **kw))
+        if what == "shot" and getattr(self, "wise114", False) and kw.get("kind") != "pass" \
+                and getattr(self, "w_out", 999) <= WISE114["close"] and not getattr(self, "w_pend", None):
+            self.w_pend = [self.frame, self.w_person, self.w_score]
         if what in ("lost", "shot"):
             self.phase, self.t = ("shot" if what == "shot" else "free"), 0
         if what == "pass start" and kw.get("ay", 0) > 89:
@@ -1442,6 +1527,10 @@ class Bot:
 
     def offence(self, P, me, s, g):
         m = P[me]
+        if self.wise114:
+            play = self.wise(P, me, s, g)
+            if play is not None:
+                return play
         # 109 (2026-12-12): alone against the goalie the imitation scored 0 of 31 penalty shots and 92's deke 13 of 32
         # (gen_bot_penshot_test.py), and 103's deke goals fell from 1.62 a game to 0.04 under 105. In on goal alone
         # (ALONE92) the imitation and the pass stand aside as at a penalty shot
