@@ -13677,3 +13677,25 @@ script is not his move. Nothing changed in the bot. Wanted: his own presses from
   all went in when played. A replay without the game's own state drifts from the first frames (other skaters'
   ratings, the goalie's state, the seed): press-for-press playback is no faithful copy of a person's move. A recording
   is first of all for reading what the bot's goalie did on the goal; a faithful replay would need the emulator's state.
+
+### The user's game against GENS Bot 114: the goalie not taken, an open net not shot at (2026-12-13)
+
+One recorded game on the bot's page (BOS, the user, 4-3 over the bot's DET), played to show the side-to-side move.
+- The user's shots within 80 of the goal line: the bot in goal on 8, no goal; the computer left in goal on 5, 3 goals.
+  On 4 of those 5 the shooter was skating across (speed in +0.15 a frame or less, twice going away), so GK112's
+  "coming in faster than 0.2" never held. The bot's goalie play was not beaten: the goalie was not taken. This is what
+  this afternoon's play-outs and scripted moves could not show (their rushes all began coming in).
+- GK112 "side_out" 80 / "side_mid" 100: a carrier that close is a threat at any heading. gen_def_rollout.py, 302
+  entries, 1,208 play-outs a version (the bot against itself): +0.3 +- 0.5 goals a hundred entries against the base
+  (goal against 10.5% against 10.8%), the goalie taken in 1,065 play-outs against 886; within 70 of the middle +0.8 +-
+  0.4; within 60 out +0.5 +- 0.5. No harm; on for 114 at 80 / 100 (the user's move starts about 100 wide). Its effect
+  on the move itself waits for the user's next games.
+- The user: the bot had the net open after his goalie gave the puck away and did not shoot. In the recording: the bot
+  with the puck 17 out in front, the goalie 40 from his net, for 17 frames. OPEN116 (114): their goalie 35+ from his
+  net's middle and 25+ off the puck's line to it (or pulled), the puck within 150 and inside the angle: the wrist shot
+  at once, along the ice at the middle (GENESIS_SHOOTING's empty-net table). First written it was overridden by WISE114
+  in the same frame and aimed by version 88's away-from-the-goalie aim: 1 goal in 5 in four games. Placed test
+  (gen_goalie_rl.py's moments, the goalie held 45 out and 40-70 to the side, 150-200 rushes, 200 frames): a goal in
+  67% of rushes with it, 56-61% without; within 150, 110 or 80 the same (67%, 68%, 63%). In whole games about one a
+  game (8 in 10 games, 3 of them with the goalie pulled): too few to count goals there.
+- The Genesis page check passes with both.

@@ -307,6 +307,7 @@ BACK86 = {"behind": 10, "clear": 60, "every": 30, "speed": 0.5, "head": 45}
 # I am by "margin", a B tap (the game gives control on the release to the skater nearest that spot: people switch 16
 # times a minute (real) from behind the play, 73% to a goal-side skater; 86 3.4) at most every "gap" frames
 CHASE116 = {"far": 35, "every": 30}
+OPEN116 = {"out": 150, "away": 35, "off": 25, "wide": 15, "slope": 0.9}
 SWITCH87 = {"every": 60, "ahead": 16, "margin": 10, "gap": 20}
 # version 88 (2026-12-07): the wrist shot's side. 32's 'away from the goalie' took his side of the net's middle; the
 # bot's 162 wrist shots of cmp_v87 played out by tools/xg with every stick direction (runs/wrist_rules.py): as held
@@ -858,7 +859,7 @@ GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 
          # own skater within 25 of the receiver at a pass to the slot, a one-timer followed 4% of 101 passes and a
          # goal 1%; elsewhere 22-26% and 9-15%; with the defender in goal 44% and 26% (95 passes)
          "yield": 0,
-         "lead": 0, "lead_out": 60, "lead_side": 0}        # the SNES: X takes the goalie (snes_bot `gk`)
+         "lead": 0, "lead_out": 60, "lead_side": 0, "side_out": 0, "side_mid": 100}        # the SNES: X takes the goalie (snes_bot `gk`)
 # Trial 113 (2026-12-12): the one-timer's receiver covered. One-timers are the second source of goals against the
 # bot's defence (122 of 514 in gen_def_rollout.py). Their carrier in our zone and one of theirs without the puck
 # within "slot" of the spot "front" out from our net: the bot's skater stands "off" from him on the line to the
@@ -904,6 +905,9 @@ class Bot:
                           "hit": 40, "burst": (8, 60)}
         if _os.environ.get("NHL94_REACT"):          # (whole games with it on, to count how often it fires)
             self.react_cfg["on"] = True
+        if version == 114:                          # (114 from 2026-12-13: the goalie taken against a carrier close in
+            self.gk_cfg.update(side_out=80, side_mid=100)   # at any heading: 302 entries played out, +0.3 +- 0.5)
+        self.open116 = version == 114               # (114 from 2026-12-13: a wrist shot at an open net, OPEN116)
         self.chase116 = version == 114              # (114 from 2026-12-13: the burst for a loose puck, CHASE116)
         self.wise114 = version == 114               # trial 114: 112 noticing a person in goal who stops it (WISE114)
         self.w_stops = self.w_goals = 0
@@ -1060,6 +1064,13 @@ class Bot:
                     rk = self.receiver(P, owner, ny0, self.cover_cfg)
                     self.note("dz", gk=me == gk0, cover=getattr(self, "cover_f", -9) == self.frame - 1, rec=rk is not None,
                               out=round(out0), dr=round(math.hypot(P[rk]["x"] - P[me]["x"], P[rk]["y"] - P[me]["y"])) if rk is not None else None)
+        if getattr(self, "open_watch", None):         # an open-net shot followed to the goal line (the log only)
+            W, q = self.open_watch, P[PUCK]
+            W[1] -= 1
+            if W[0] * q["y"] >= NET_Y - 2 or W[1] <= 0:
+                self.note("open shot end", x=round(q["x"]), out=round(NET_Y - W[0] * q["y"]), z=round(q.get("z", 0)),
+                          line=W[0] * q["y"] >= NET_Y - 2, left=W[1])
+                self.open_watch = None
         if self.gk112 and not self.ps:
             gplay = self.goalie112(P, me, owner)
             if gplay is not None:
@@ -1208,7 +1219,11 @@ class Bot:
         if owner in self.theirs:
             c = P[owner]
             out = abs(ny - c["y"])
-            if out <= G["out"] and abs(c["x"]) <= G["mid"] and sn * c["vy"] > G["in"]:
+            # "side_out" / "side_mid" (2026-12-13, the user's game against 114: 8 close shots with the bot in goal, no
+            # goal; 5 with the computer left in, 3 goals, 4 of the 5 skating across at +0.15 a frame in or going away,
+            # so not "coming in"): this close to the goal line and this near the middle, any heading is a threat
+            if out <= G["out"] and abs(c["x"]) <= G["mid"] and sn * c["vy"] > G["in"] \
+                    or out <= G.get("side_out", 0) and abs(c["x"]) <= G["side_mid"]:
                 threat = True
                 if G["alone"]:
                     for k in self.mine:
@@ -1631,7 +1646,21 @@ class Bot:
 
     def offence(self, P, me, s, g):
         m = P[me]
-        if self.wise114:
+        if getattr(self, "open116", False) and g is not None and self.phase in ("carry", "free", "nn", "drive") and not self.ps:
+            # OPEN116 (2026-12-13, the user: the bot had his net open after his goalie gave the puck away and did not
+            # shoot; in that game it held the puck 17 out in front with the goalie 40 from his net): their goalie
+            # "away" from his net's middle and "off" the puck's line to it, the puck within "out" and not too wide for
+            # the angle: the wrist shot at once, along the ice at the middle. (A pulled goalie counts: g is then a skater)
+            O, q = OPEN116, P[g]
+            out = NET_Y - s * m["y"]
+            if 4 < out <= O["out"] and abs(m["x"]) <= O["wide"] + O["slope"] * out \
+                    and math.hypot(q["x"], q["y"] - s * NET_Y) >= O["away"] and self.goalie_off(P, me, g, s) >= O["off"]:
+                self.phase, self.t, self.open_shot = "wrist", 0, True
+                self.note("wrist start", open=True, out=round(out), ax=round(s * m["x"]),
+                          away=round(math.hypot(q["x"], q["y"] - s * NET_Y)))
+        if self.phase != "wrist":
+            self.open_shot = False
+        if self.wise114 and not getattr(self, "open_shot", False):
             play = self.wise(P, me, s, g)
             if play is not None:
                 return play
@@ -1942,7 +1971,11 @@ class Bot:
                 tt = (q["y"] - m["y"]) / ((ny - m["y"]) or 1)
                 lx = m["x"] + tt * (0 - m["x"])
                 aim = 6 if q["x"] - lx > 0 else 2   # screen Left / Right, the middle height
-            if WRIST_AIM == "none":
+            if getattr(self, "open_shot", False) and self.t == 4:
+                self.open_watch = [s, 70]
+            if getattr(self, "open_shot", False):
+                aim = 4                             # an open net: along the ice at the middle (GENESIS_SHOOTING's
+            if WRIST_AIM == "none":                 # empty-net table: the aim that goes in most from any distance)
                 return ["C"] if self.t < 4 else self.note("shot", kind="wrist") or []
             if self.t < (CROSS61["hold_c"] if getattr(self, "cross_aim", None) is not None else 4):
                 return ["C"] + pad(aim)
