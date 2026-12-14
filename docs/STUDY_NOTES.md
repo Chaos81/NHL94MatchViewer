@@ -13667,3 +13667,13 @@ ahead of his speed (the shot taken in 84-92%).
   start: 5.2% against 2.1% (12 shapes x 200); without the coming-in test the same 5.2%: that test is not the hole.
 So no version of the move I can script scores often on the bot's goalie, where the user says he scores easily: the
 script is not his move. Nothing changed in the bot. Wanted: his own presses from a recorded game.
+- The learnt early slapshot again, 600 rushes: 15.5% with the pad on the goalie from the start, 14.8% with the goalie
+  taken as the bot takes him. The rushes start a median 129 out (only 32 of 210 within 120, the bot's own limit), the
+  goalie a median 38 off the puck across: a slapshot from the high slot before any goalie play matters. Not the test's.
+- Recorded goals played back, for the user's coming recordings (two ways, both poor): `replay` (the carrier placed at
+  the recording's first sample with its speed, the pad a frame a sample): people's 27 cross-crease goals scored 4.0% of
+  810 replays on the computer's goalie; `scenes` (all twelve skaters placed by role with speeds, facings and hands, the
+  pad by the recording's clock; 23 goals x 20): 6.7% from 75 samples back, 12.6% from 45, 13.9% from 28. Goals that
+  all went in when played. A replay without the game's own state drifts from the first frames (other skaters'
+  ratings, the goalie's state, the seed): press-for-press playback is no faithful copy of a person's move. A recording
+  is first of all for reading what the bot's goalie did on the goal; a faithful replay would need the emulator's state.

@@ -17,6 +17,13 @@ It ends at a goal (attacker +1, goalie -1), when Away loses the puck, or after L
   python gen_goalie_rl.py sweep STATES[,STATES] RUSHES
       the user's side-to-side move as a script in 150 shapes against the bot's goalie rule; then the 8 best shapes
       against GOALIES (the rule with a lead, nearer the line, farther out), 3 x RUSHES each.
+  python gen_goalie_rl.py replay STATES[,STATES] LIBRARY.json [MOVE|all] [RUSHES]
+      people's recorded goals (gen_play_frames.py's library) played back press for press from their own starting
+      spot and speed, against the computer's goalie, the bot's rule, and the goalie taken as the bot takes him.
+  python gen_goalie_rl.py scenes STATES[,STATES] RUSHES KIND[,KIND]|all MATCH_FOLDER ...
+      every person's goal of those kinds (scoring_moves.py's) in the folders' match files: its whole scene put into a
+      moment of our own game (all skaters by role, speeds, facings, hands) and the pad played back by the recording's
+      clock, against the three goalies. For the user's own recorded moves.
 Kept: the states files, a run's nets.pt and train.jsonl."""
 import math
 import os
@@ -165,15 +172,25 @@ class Env:
         shoot = aa >= 9 and (not C_MAX or abs(self.ny - D.sw(self.e, R(self.car) + 0x14)) <= C_MAX)
         return out[0], out[1] + (["C"] if shoot else [])
 
-    def step(self, ga, aa):
+    def place(self, out, across, v_across, v_in):
+        """The carrier put somewhere else, with a speed (our own copy of the game, poked): a recorded move's start."""
+        e, r, s = self.e, R(self.car), self.s
+        e.setw(r + 0x00, int(round(s * across)) & 0xFFFF)
+        e.setw(r + 0x14, int(round(self.ny - s * out)) & 0xFFFF)
+        e.setw(r + 0x28, int(round(s * v_across * 4096)) & 0xFFFF)
+        e.setw(r + 0x2A, int(round(s * v_in * 4096)) & 0xFFFF)
+
+    def step(self, ga, aa, frames=STEP, raw2=None):
         """-> (obs, goal against, done, why)"""
         e = self.e
-        if not self.taken:
+        if not self.taken and self.take != "never":
             c = self.rec(self.car)
             if c[1] <= 120 and abs(c[0]) <= 70 and (self.take == "any" or c[3] > 0.2):
                 self.take_goalie()
         h1, h2 = self.pads(ga if self.taken else 0, aa)
-        for _ in range(STEP):
+        if raw2 is not None:
+            h2 = raw2
+        for _ in range(frames):
             if e.b(0xFFF7) != 0:
                 return self.obs(), 0, True, "stopped"
             e.run(1, hold=h1, hold2=h2)
@@ -301,6 +318,175 @@ def sweep(names, n, goalies, top=None, workers=5):
                 print(f"   out {sh[0]}, from {sh[1]} off the middle, C {sh[2]} past the goalie, aim {('across and in', 'across', 'in')[sh[3]]}: "
                       f"{100 * goals / m:5.1f}% scored ({goals} of {m}; the shot taken in {100 * shots / m:.0f}%)", flush=True)
     return res
+
+
+def replay(names, library, move, n, modes=("never", None, "bot"), only=None):
+    """People's recorded moves played back press for press (analysis/gen_play_frames.py's library: per sample out,
+    across, speeds, ..., d-pad side, d-pad in, C, mirrored to a left-hander, then the presses after the release). For
+    each goal: the carrier of a moment in alone is placed where the recording starts, with its speed, and the pad
+    follows the recording a frame a sample; n rushes a goal for each way of Home's goalie: "never" the computer's,
+    None the bot's rule from the start, "bot" taken as the bot takes him. -> rows (goal index, mode, goals, n)."""
+    import json
+
+    import numpy as np
+    global _env
+    if _env is None:
+        _init(names)
+    T = [t for t in json.loads(open(library).read()) if move in (None, t.get("move"))]
+    if only is not None:
+        T = [T[i] for i in only]
+    rows = []
+    for k, t in enumerate(T):
+        press = [r[6:9] for r in t["fr"]] + [list(p) for p in t["post"]]
+        r0 = t["fr"][0]
+        for mode in modes:
+            _env.take = mode
+            rng = np.random.default_rng(k * 7 + 1)
+            goals = 0
+            for ep in range(n):
+                ob = _env.reset(int(rng.integers(1 << 30)), int(rng.integers(1 << 32)))
+                hm = 1 if ob[16] > 0 else -1
+                _env.place(r0[0], hm * r0[1], hm * r0[2], r0[3])
+                done, goal, i = False, 0, 0
+                while not done and i < len(press) + 90:
+                    side, din, c = press[i] if i < len(press) else (0, 0, 0)
+                    a = (1 + bot.dir_to(hm * side, din)) if side or din else 0
+                    ob, goal, done, why = _env.step(rule_goalie(ob), a + (9 if c else 0), frames=1)
+                    i += 1
+                goals += goal
+            rows.append((k, mode, goals, n))
+        breathe()
+    return rows, T
+
+
+def replay_report(rows, T, modes=("never", None, "bot")):
+    name = {"never": "the computer's goalie", None: "the bot's rule from the start", "bot": "taken as the bot takes him"}
+    for mode in modes:
+        r = [x for x in rows if x[1] == mode]
+        g, n = sum(x[2] for x in r), sum(x[3] for x in r)
+        print(f"{name[mode]}: {100 * g / max(1, n):.1f}% of {n} replays scored ({len(r)} recorded goals; "
+              f"{sum(1 for x in r if x[2])} of them scored at least once; the best {max((x[2] / x[3] for x in r), default=0) * 100:.0f}%)")
+    best = sorted((x for x in rows if x[1] == "never"), key=lambda x: -x[2])[:6]
+    for k, _, g, n in best:
+        per = {m: next(x[2] for x in rows if x[0] == k and x[1] == m) for m in modes}
+        r0 = T[k]["fr"][0]
+        print(f"   goal {k} (from {r0[0]:.0f} out, {r0[1]:.0f} across; {len(T[k]['fr'])} samples): " + ", ".join(f"{name[m]} {per[m]} of {n}" for m in modes))
+
+
+# --- a recorded goal's whole scene put into the game and its presses played back (for the user's own recordings)
+BITS = (("UP", 1), ("DOWN", 2), ("LEFT", 4), ("RIGHT", 8), ("B", 16), ("C", 32))
+TURN = {"UP": "DOWN", "DOWN": "UP", "LEFT": "RIGHT", "RIGHT": "LEFT"}
+DIG = "0123456789abcdefghijklmnopqrstuvwxyz"
+
+
+def scene(m, sh, back=int(os.environ.get("NHL94_RL_BACK", 75))):
+    """From a match file and one of its shots: the start sample, each record's place, speed, facing and hand there,
+    the shooter's record, and his team's pad sample by sample to 60 samples after the shot."""
+    sys.path.insert(0, str(WORK.parent / "NHL94_Viewer" / "tools"))
+    import xg
+    f, T = sh["f"], sh["team"]
+    t, pos, own = m["t"], m["pos"], m["owner"]
+    k = own[f - 1] if own[f - 1] is not None and own[f - 1] >= 0 else None
+    if k is None or k // 6 != T:
+        return None
+    q0 = f - 1
+    while q0 > 0 and own[q0 - 1] == k and t[f] - t[q0 - 1] <= back * 1000 / 60:
+        q0 -= 1
+    if t[f] - t[q0] < 400:                             # under 24 frames of carrying before the shot: no move to replay
+        return None
+    pads = m.get("pad") if m.get("padTeam") == T else m.get("pad2") if m.get("pad2Team") == T else None
+    if not pads:
+        return None
+    q1 = min(len(t) - 1, f + 60)
+    dt = max(1.0, (t[q0 + 2] - t[q0]) / (1000 / 60))
+    recs = {}
+    for r in range(12):
+        x, y = pos[(q0 * 12 + r) * 2], pos[(q0 * 12 + r) * 2 + 1]
+        x2, y2 = pos[((q0 + 2) * 12 + r) * 2], pos[((q0 + 2) * 12 + r) * 2 + 1]
+        role = m["role"][q0 * 12 + r]
+        if role not in "012345":
+            continue
+        fc = m["facing"][q0 * 12 + r]
+        recs[r] = dict(x=x, y=y, vx=(x2 - x) / dt, vy=(y2 - y) / dt, role=int(role), face=int(fc) if fc.isdigit() else 0,
+                       left=m["mirror"][q0 * 12 + r] == "0")
+    return dict(recs=recs, shooter=k, team=T, top=bool(xg.attacks_top(m, f, T)), t=[t[q] - t[q0] for q in range(q0, q1 + 1)],
+                pad=[pads[q] for q in range(q0, q1 + 1)], shot_at=t[f] - t[q0], gctl=sh.get("gctl"), move=sh.get("move"))
+
+
+def play_scene(env, sc, state, seed, goalie=None):
+    """The scene set in a moment of our own game (every skater placed by role, the recorded shooter on the carrier),
+    the pad played back by the recording's clock; -> (goal, why, frames)."""
+    e = env.e
+    ob = env.reset(state, seed)
+    sg = env.s * (1 if sc["top"] else -1)              # the recording turned half round when its net is the other one
+    T = sc["team"]
+    away = {e.b(R(q) + 0x35): q for q in range(6, 12) if q != env.car and e.b(R(q) + 0x35) != 0xFF}
+    home = {e.b(R(q) + 0x35): q for q in range(6) if e.b(R(q) + 0x35) != 0xFF}
+    for r, d in sc["recs"].items():
+        q = env.car if r == sc["shooter"] else (away if r // 6 == T else home).get(d["role"])
+        if q is None:
+            continue
+        a = R(q)
+        e.setw(a + 0x00, int(round(sg * d["x"])) & 0xFFFF)
+        e.setw(a + 0x14, int(round(sg * d["y"])) & 0xFFFF)
+        e.setw(a + 0x28, int(round(sg * d["vx"] * 4096)) & 0xFFFF)
+        e.setw(a + 0x2A, int(round(sg * d["vy"] * 4096)) & 0xFFFF)
+        e.setb(a + 0x55, (d["face"] + (4 if sg < 0 else 0)) % 8)
+        e.setb(a + 0x76, (e.b(a + 0x76) & ~1) | (1 if d["left"] else 0))
+    ts, pad = sc["t"], sc["pad"]
+    i, j, done, goal, why = 0, 0, False, 0, ""
+    while not done and i < ts[-1] * 60 / 1000 + 90:
+        while j + 1 < len(ts) and ts[j + 1] <= i * 1000 / 60:
+            j += 1
+        w = pad[j] if i * 1000 / 60 <= ts[-1] else 0
+        h2 = [(TURN.get(n, n) if sg < 0 else n) for n, b in BITS if w & b and n != "B"]
+        ob, goal, done, why = env.step(rule_goalie(ob, **(goalie or {})), 0, frames=1, raw2=h2)
+        i += 1
+    return goal, why, i
+
+
+def scenes(names, folders, n, kinds=("cross-crease",), gctl=None, modes=("never", None, "bot")):
+    """Every person's goal of the kinds in the folders' Genesis match files, its scene replayed n times a mode."""
+    import json
+    from pathlib import Path
+
+    import numpy as np
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import scoring_moves as SM
+    global _env
+    if _env is None:
+        _init(names)
+    name = {"never": "the computer's goalie", None: "the bot's rule from the start", "bot": "taken as the bot takes him"}
+    tot = {m: [0, 0, 0, 0] for m in modes}
+    for folder in folders:
+        for sf in sorted(Path(folder).glob("*.summary.json")):
+            d = json.loads(sf.read_text())
+            if d.get("system") != "genesis":
+                continue
+            m = SM.load(sf.with_name(sf.name.replace(".summary.json", ".js")))
+            for sh in m["shotList"]:
+                if sh.get("kind") != "shot" or not sh.get("human") or sh.get("result") != "goal":
+                    continue
+                if gctl and sh.get("gctl") != gctl or kinds and SM.classify(m, sh) not in kinds:
+                    continue
+                sc = scene(m, sh)
+                if sc is None:
+                    continue
+                rng = np.random.default_rng(sh["f"])
+                line = []
+                for mode in modes:
+                    _env.take = mode
+                    g = sum(play_scene(_env, sc, int(rng.integers(1 << 30)), int(rng.integers(1 << 32)))[0] for _ in range(n))
+                    tot[mode][0] += g
+                    tot[mode][1] += n
+                    tot[mode][2] += 1
+                    tot[mode][3] += g > 0
+                    line.append(f"{name[mode]} {g}/{n}")
+                print(f"  {sf.name[:15]} goal at sample {sh['f']} (recorded on: {sh.get('gctl')}): " + "; ".join(line), flush=True)
+                breathe()
+    for mode in modes:
+        g, k, goals, some = tot[mode]
+        print(f"{name[mode]}: {100 * g / max(1, k):.1f}% of {k} replays scored; {some} of {goals} recorded goals scored at least once")
 
 
 GOALIES = {"base (14 out on the puck's line)": {}, "lead 6": {"lead": 6.0}, "lead 12": {"lead": 12.0}, "lead 20": {"lead": 20.0},
@@ -491,6 +677,14 @@ def train(run, names, iters, mode, workers=5, per=160):
 if __name__ == "__main__":
     if sys.argv[1] == "train":
         train(sys.argv[2], sys.argv[3].split(","), int(sys.argv[4]), sys.argv[5], *(int(x) for x in sys.argv[6:8]))
+    elif sys.argv[1] == "replay":
+        gentle()
+        mv = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] != "all" else None
+        replay_report(*replay(sys.argv[2].split(","), sys.argv[3], mv, int(sys.argv[5]) if len(sys.argv) > 5 else 40))
+    elif sys.argv[1] == "scenes":
+        gentle()
+        kinds = tuple(sys.argv[4].split(",")) if sys.argv[4] != "all" else None
+        scenes(sys.argv[2].split(","), sys.argv[5:], int(sys.argv[3]), kinds)
     elif sys.argv[1] == "take":
         # does the bot's rule for taking its goalie miss a carrier who skates across (not "coming in")?
         from itertools import product
