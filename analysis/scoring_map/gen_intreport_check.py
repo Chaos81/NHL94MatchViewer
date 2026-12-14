@@ -139,7 +139,8 @@ def want(T, gsp, goalies):
         w = 0 if h > a else 1
         facts.append((12, f"{ab[w]} wins {max(h, a)}-{min(h, a)}" if gsp >= 4 else f"{ab[w]} leads {ab[1-w]} {max(h, a)}-{min(h, a)}"))
     out = []
-    for _ in range(4):                       # the routine: the first record with the highest score, cleared
+    for _ in range(int(os.environ.get("NHL94_IR_FACTS") or 4)):   # the routine: the first record with the highest score, cleared
+                                             # (NHL94_IR_FACTS=6: NOSE4Web's three-page build of 2026-12-14)
         if not facts:
             break
         k = max(range(len(facts)), key=lambda i: (facts[i][0], -i))
@@ -166,6 +167,9 @@ def goalie_count(e, rom, base):
 def box(png, out):
     from PIL import Image
     Image.open(png).convert("RGB").crop((16, 176, 240, 224)).resize((448, 96), Image.NEAREST).save(out)
+
+
+SKIP_GSP = int(__import__("os").environ.get("NHL94_IR_SKIP_GSP", "1"))   # skip mode: START at this period's end
 
 
 def play(rom, out, games=1, skip=False):
@@ -209,18 +213,18 @@ def play(rom, out, games=1, skip=False):
                 p = out / f"{tag}_{k:02d}.png"
                 e.screenshot(p)
                 shots.append(p)
-                if skip and k == 3:
+                if skip and gsp == SKIP_GSP and k == 3:
                     e.run(4, hold=["START"])
                     frame += 4
-            for k in (4, 14):                # page 1 and page 2 (each 192 frames from about frame 40)
-                box(shots[k], out / f"{tag}_box{1 if k == 4 else 2}.png")
+            for i, k in enumerate((4, 14, 23)):   # pages 1 to 3 (each 192 frames from about frame 40)
+                box(shots[k], out / f"{tag}_box{i + 1}.png")
             rec = dict(game=n, gsp=gsp, home=T[0], away=T[1], goalies=gl, want=lines, frame=frame)
             res.write(json.dumps(rec) + "\n")
             res.flush()
             print(tag, "score", T[0]["score"], T[1]["score"], "shots", T[0]["shots"], T[1]["shots"], "->", lines,
                   flush=True)
             still, last = 0, None
-            if gsp >= 4 or skip:
+            if gsp >= 4 or (skip and gsp == SKIP_GSP):
                 break
             lowload.breathe()
         if skip:

@@ -307,6 +307,11 @@ def ram_fields(e, S):
          "goals by period then shots by period, 4 words each (+$%X, +$%X)" % (S.PERG, S.PERS): both(S.PERG, 16),
          "giveaways at $FF%04X (earlier builds' address)" % S.GIVE: rd(S.GIVE, 26) + rd(S.GIVE + 32, 26),
          "takeaways at $FF%04X (earlier builds' address)" % S.TAKE: rd(S.TAKE, 26) + rd(S.TAKE + 32, 26)}
+    if S.name == "NHL 94":                                         # NOSE4Web's posts count (2026-12-14, NHL 94: tag $13)
+        f["posts words, home $FFE906 then visitors $FFEC6A"] = rd(0xFFE906, 2) + rd(0xFFEC6A, 2)
+        f["posts as bytes, home then visitors"] = rd(0xFFE907, 1) + rd(0xFFEC6B, 1)
+        f["blocked shots totals words, $FFE904 / $FFEC68"] = rd(0xFFE904, 2) + rd(0xFFEC68, 2)
+        f["blocked shots by roster place, $FFE890 (26 home, 26 visitors)"] = rd(0xFFE890, 26) + rd(0xFFE8B0, 26)
     n = e.w(S.SCORSUM)
     f["scoring summary: its count, then its entries"] = bytes([n // 6]) + rd(S.SCORSUM + 2, n)
     n = e.w(S.PENSUM)
@@ -827,6 +832,9 @@ def check_end(rom, out, tag="end", ctx="end", full=True):
     e = Emu(rom)
     snd = Sound(e)
     e.unserialize((out / f"{tag}.state").read_bytes())
+    for part in (__import__("os").environ.get("NHL94_QR_SETW") or "").split(","):   # "E906:3,EC6A:7": words set first (our copy)
+        if part:
+            e.setw(0xFF0000 | int(part.split(":")[0], 16), int(part.split(":")[1]))
     ids = S.ids(e)
     ensure_menu(e, S, ids)
     e.run(30)

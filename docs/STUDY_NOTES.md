@@ -13735,3 +13735,34 @@ One recorded game on the bot's page (BOS, the user, 4-3 over the bot's DET), pla
 - The page's two goalie sliders start at 75% (the user: a good opponent for a new player rather than the hardest; even
   at 100% the goalie should be beatable by one-timers). The page had saved 100% on a first visit, so the saved
   settings use a new key and everyone starts once at 75%. Both systems (one set of sliders).
+
+## NOSE4Web's posts count and the six-fact intermission report (Genesis, 2026-12-14)
+
+Builds from retail: nhl94_posts.bin (D295E7CE, 16 Game Stats rows), nhl94_posts_giveaways.bin (DB4A394D, 17),
+nhl94_posts_all_rows_qr.bin (66570A12, 18, with the QR code), nhl94_six_facts.bin (722B2852). Tools:
+`gen_posts_check.py`, `gen_posts_screens.py`, `gen_qr_check.py extra` (NHL94_QR_SETW sets words first),
+`gen_intreport_check.py` (NHL94_IR_FACTS=6, NHL94_IR_SKIP_GSP).
+
+- The game's own sign of a puck off the frame (collide94.asm checkgoal `.deflectsf`): with the clock running Crowdlevel
+  + $12C and CwdExciteLvl + $28 on that frame (a counted shot's + 100 / + 10 can land on the same frame in play), the
+  puck leaving at random speeds under $1000 away from the net. A launched loose puck comes off a post at 20.25-21.75
+  from the net's middle, off the crossbar when at height 13 on the collision frame.
+- Placed (nhl94_posts.bin, 2,400 launches): 76 deflections (64 posts, 12 crossbar, both nets), each counted once. By
+  lastplayer 0-11: the right team 336 of 336; lastplayer not a skater: 0 of 140 counted. Clock stopped, highlight bit,
+  shootout bit: 0 of 28 counted each, the puck still coming back off the frame.
+- Computer games (12 on each of two builds): every count change at a deflection, final counts equal the deflections
+  seen, every game from 0. Only 2 posts in 24 games (5-minute periods), so the placed test carries the weight. One of
+  the two went to the team that lost the puck, not the one that shot: lastplayer is also set by dopass, puckstick and
+  puckgoalie, so a pass off the post or a puck knocked off a stick onto a post counts for that player's team.
+- A new game: counts set to 5 / 9 at Game Setup are 0 / 0 at the opening faceoff, all three builds.
+- Game Stats, 16 / 17 / 18 rows with penalties and 12 / 13 / 14 without (the Power Play, PP Minutes, PP Shots and SH
+  Goals rows go): down to the end and back twice, a picture every frame. Up equals down at every scroll, pass 2 equals
+  pass 1, each step's letters are the step before moved, nothing changes outside screen rows 64-215, the up arrow
+  only off the top and the down arrow only off the bottom, Posts 7 / 3 as set, under Shots.
+- QR: section $13 is the two posts words (home, visitors), equal to RAM at 3 / 7 and at 258 / 0; 14 of 14 sections
+  equal RAM.
+- Six facts: the routine's +$22 is `moveq #2,d6`. Two computer games, 7 period ends: 2, 3, 4, 5 and 6 facts give 1, 2,
+  2, 3 and 3 pages, the last line the score line, then the ticker (five ends read by eye against the rules in
+  Python). START on page 1 of a three-page report: the next period at once. Pause-menu items opened during a report
+  (a one-page one) and after it: Game Stats, Player Stats, Scoring and Penalty Summary all as usual. Not looked at:
+  the menu during pages 2 and 3, the highlights after the ticker.
