@@ -13720,3 +13720,18 @@ One recorded game on the bot's page (BOS, the user, 4-3 over the bot's DET), pla
   across the middle close in the goalie was taken on 3 and moved across with the carrier; the fourth, farthest out,
   ended without a shot. The two goals: a one-timer from the slot and a deke with the goalie 35 off the line. Against
   2026-12-13's game (the computer left in on 5 close shots, 3 goals): the rule did what it was for. One game each way.
+- Two more Genesis games the same day (the user won both in overtime, 5-4 and 6-5; no cross-crease goal; 4 of 5 goals
+  in the first one-timers). The user: a skater taken into the corner behind the goal line draws the bot's goalie
+  behind the line, where he can stick on a post: the winner of the third game. In the files: of the goalie's samples
+  under the bot, 22%, 5% and 23% were behind the goal line (up to 30 behind), stretches of up to 325 samples; three of
+  the user's goals came within 150 samples of one. Cause: GK112 stands him on the net-to-puck line, which points
+  behind the net when the puck is behind it.
+- GK112 "post_line" 8 / "post_x" 11 / "post_front" 4 (on for every version with the goalie, the SNES bot too): the
+  puck within 8 of the goal line or behind it, the goalie stands at the near post, 4 in front of the line. Placed test
+  (gen_goalie_rl.py's moments, pad 2 skating to the corner 14 behind the line, waiting 40 frames, then out to the near
+  post; 120 rushes): goalie samples behind the line 50% without, 4% with; no goals either way (the bot's skaters took
+  the puck in 102-113 of 120). gen_def_rollout.py, 357 entries, 1,428 play-outs a version: goal against 12.8% with
+  the rule, 13.3% following behind as before (-0.5 +- 0.4 a hundred entries for the old way). Both page checks pass.
+- The page's two goalie sliders start at 75% (the user: a good opponent for a new player rather than the hardest; even
+  at 100% the goalie should be beatable by one-timers). The page had saved 100% on a first visit, so the saved
+  settings use a new key and everyone starts once at 75%. Both systems (one set of sliders).

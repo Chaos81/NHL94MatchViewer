@@ -27,6 +27,8 @@ WINDOW, SEEDS, COOL, LINE = 300, 4, 200, 178
 R = lambda k: 0xB04A + k * 0x80   # noqa: E731
 # a variant: the Home bot's settings changed from the moment on
 VARIANTS = {
+    # 2026-12-14: the goalie as before the near-post rule (following the puck behind the goal line)
+    "goalie follows behind the line": {"gk_cfg": {"post_line": None}},
     # the goalie taken against a carrier close in at any heading (the user's side-to-side move: not "coming in")
     "goalie, sideways too": {"gk_cfg": {"side_out": 80, "side_mid": 100}},
     "goalie, sideways too, narrow": {"gk_cfg": {"side_out": 80, "side_mid": 70}},

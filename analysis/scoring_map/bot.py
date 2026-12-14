@@ -859,7 +859,8 @@ GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 
          # own skater within 25 of the receiver at a pass to the slot, a one-timer followed 4% of 101 passes and a
          # goal 1%; elsewhere 22-26% and 9-15%; with the defender in goal 44% and 26% (95 passes)
          "yield": 0,
-         "lead": 0, "lead_out": 60, "lead_side": 0, "side_out": 0, "side_mid": 100}        # the SNES: X takes the goalie (snes_bot `gk`)
+         "lead": 0, "lead_out": 60, "lead_side": 0, "side_out": 0, "side_mid": 100,
+         "post_line": 8, "post_x": 11, "post_front": 4}        # the SNES: X takes the goalie (snes_bot `gk`)
 # Trial 113 (2026-12-12): the one-timer's receiver covered. One-timers are the second source of goals against the
 # bot's defence (122 of 514 in gen_def_rollout.py). Their carrier in our zone and one of theirs without the puck
 # within "slot" of the spot "front" out from our net: the bot's skater stands "off" from him on the line to the
@@ -1281,6 +1282,11 @@ class Bot:
                 way = getattr(self, "gk_way", None)
                 d = min(SKILL112[way] if way in ("deep", "far") else G["depth"], L / 2)
                 tx, ty = d * dx / L, ny + d * dy / L
+                if G.get("post_line") is not None and sn * (ny - pk["y"]) < G["post_line"]:
+                    # the puck at or behind our goal line (the user's games of 2026-12-14: a carrier in the corner
+                    # behind the line drew the goalie after him, 22-23% of the goalie's samples under the bot behind
+                    # the goal line in two of three games, stuck on a post for the winner): the near post, in front
+                    tx, ty = max(-G["post_x"], min(G["post_x"], pk["x"])), ny - sn * G["post_front"]
                 if math.hypot(tx - m["x"], ty - m["y"]) <= G["tol"]:
                     return []
                 return pad(dir_to(tx - m["x"], ty - m["y"]))

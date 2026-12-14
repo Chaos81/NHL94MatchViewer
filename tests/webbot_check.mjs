@@ -35,7 +35,7 @@ try {
   let target;
   for (let i = 0; i < 40 && !target; i++) {
     await sleep(500);
-    try { target = (await (await fetch(`http://127.0.0.1:${DEBUG}/json`)).json()).find(t => t.type === "page"); } catch (e) {}
+    try { target = (await (await fetch(`http://127.0.0.1:${DEBUG}/json`)).json()).find(t => t.type === "page" && t.url.includes("play_bot")); } catch (e) {}   // (not Edge's own first-run pages: its sync dialog once came first, 2026-12-14)
   }
   if (!target) throw new Error("Edge's DevTools didn't answer");
   ws = new WebSocket(target.webSocketDebuggerUrl);
