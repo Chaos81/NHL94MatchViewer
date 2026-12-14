@@ -13711,3 +13711,12 @@ One recorded game on the bot's page (BOS, the user, 4-3 over the bot's DET), pla
   game spent trying for one. The bot had its goalie on 18 of the 21 shots (the 3 others: a loose-puck touch and two
   from 150+ out), a median 2.7 off the shot line. Of 6 carries across the middle within 90 of the goal line the goalie
   was the bot's on 5; on the sixth (46 out, a slow carry, no shot) it was not taken: cause not looked into.
+- A second SNES game the same morning on a 2-on-2 ROM (lost 4-7): the goalie the bot's on 28 of 31 shots and on all 5
+  carries across; no cross-crease goal; 3 of the 4 goals one-timers with the goalie 23-27 off the line after two
+  passes, 6 posts. (check_matches on that ROM: 27 of 29 shots on goal listed, 5 of 6 faceoff wins.)
+- GENS Bot 114 with the rule, the user's game of 2026-12-14 (PHI 2, the bot's DET 5), again trying the move all game:
+  no cross-crease goal ("the bot snuffed them out"). 24 shots: the bot in goal on 17, the 7 others from the slot or
+  farther (5 of them 50+ out by the file); 6 shots sorted cross-crease, all saved, the bot in goal on 5. Of 4 carries
+  across the middle close in the goalie was taken on 3 and moved across with the carrier; the fourth, farthest out,
+  ended without a shot. The two goals: a one-timer from the slot and a deke with the goalie 35 off the line. Against
+  2026-12-13's game (the computer left in on 5 close shots, 3 goals): the rule did what it was for. One game each way.
