@@ -5,6 +5,8 @@
 // kept and converted in the page, the game file holds the viewer with the match and the sprites, the match's score is
 // the game's, the game file opens in the viewer without a script error, and the recording's zip plays back.
 //
+// Serve a clean copy of the repository's tracked files for this (git checkout-index -a --prefix=FOLDER/, then that
+// copy's tests/webbot_serve.py): the live site has only those (the first live try failed on a file that isn't tracked).
 // node tests/webbot_record.mjs [PLAY] [PORT] [snes]   (snes, with a SNES ROM served: the game is left by Reset game after
 // PLAY seconds, 60 or more, and must be kept and converted; Edge with its own throwaway profile; closed at the end)
 import { spawn } from "node:child_process";
@@ -115,13 +117,14 @@ try {
   // the game file: the match packed in it, its score the game's
   const packed = await js(`(async () => { const a = [...document.querySelectorAll('#recgames a')].find(a => a.textContent === 'Watch');
     const t = await (await fetch(a.href)).text(); const m = t.match(/window\\.NHL94_PACKED = (\\{.*?\\});/s); if (!m) return null;
-    const p = JSON.parse(m[1]); return JSON.stringify({ match: p.match, sprites: !!p.sprites, sounds: !!p.sounds, title: (t.match(/<title>([^<]*)/) || [])[1], row: a.parentNode.textContent }); })()`);
+    const p = JSON.parse(m[1]); return JSON.stringify({ match: p.match, sprites: !!p.sprites, sounds: !!p.sounds, rink: (t.match(/NHL94_RINK = 'data:image\\/(\\w+);base64,[A-Za-z0-9+\\/]{1000}/) || [])[1] || null, title: (t.match(/<title>([^<]*)/) || [])[1], row: a.parentNode.textContent }); })()`);
   check(!!packed && !packed.error, "the game file holds the packed game");
   if (packed && !packed.error) {
     const p = JSON.parse(packed), m = JSON.parse(zlib.gunzipSync(Buffer.from(p.match, "base64")).toString("utf8"));
     const final = m.score.slice(-2);
     console.log(`      ${p.title}; ${m.t.length} samples, ${(m.t[m.t.length - 1] / 1000).toFixed(0)} s (real) of play, ${m.shotList.length} shot attempts, ${m.goals.length} goals`);
     check(p.sprites, "the ROM's sprites are in it");
+    check(!!p.rink, `the rink picture is in it (${p.rink})`);
     check(m.t.length > 50 * PLAY, "the match holds the play");
     check(m.goals.length === final[0] + final[1], `its goals list (${m.goals.length}) adds up to its score ${final.join("-")}`);
     const d = m.t.slice(1).map((t, i) => t - m.t[i]), over = ms => d.filter(x => x > ms).length;

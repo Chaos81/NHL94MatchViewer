@@ -2857,5 +2857,8 @@ bullet below).
   to the final horn with the clock shortened, converted in the page in 4-8 s, the game file opened in the viewer with
   no script error, the zip played back; SNES: left by Reset game after 70 s, kept and converted): PASS on both, and
   `webbot_check.mjs` still PASS. In a background tab the browser stops the game itself (the frame hook), so nothing is
-  recorded there. Not done: a recording under way is lost if the tab is closed (the page asks first); a rematch begun
+  recorded there. The first live try (the user, the same day) failed with "rink_gens.js: 404": the rink_*.js files are
+  made by tools/embed_rink.py and aren't in the repository, so the site has only the pictures; the worker now makes them
+  from rink_gens.png / rink_snes.png (as a JPEG through OffscreenCanvas, else the PNG), and the browser test is run
+  against a clean copy of the tracked files (git checkout-index), as the site serves them. Not done: a recording under way is lost if the tab is closed (the page asks first); a rematch begun
   while the last game converts starts its recording when the conversion ends.

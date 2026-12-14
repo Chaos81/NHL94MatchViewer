@@ -15,6 +15,8 @@ const worker = fs.readFileSync(path.join(repo, "play_bot", "rec_worker.js"), "ut
 const list = name => JSON.parse(worker.match(new RegExp("const " + name + " = (\\[[^;]*\\]);"))[1]);   // the worker's own lists
 for (const f of list("TOOLS")) put("/t/tools/" + f, fs.readFileSync(path.join(repo, "tools", f)));
 for (const f of list("HOME_FILES")) put("/h/" + f, fs.readFileSync(path.join(repo, f)));
+for (const [png, js, variable] of list("RINKS"))    // as the worker makes them from the pictures
+  put("/h/" + js, `window.${variable} = 'data:image/png;base64,${fs.readFileSync(path.join(repo, png)).toString("base64")}';\n`);
 put("/t/webrec.py", fs.readFileSync(path.join(repo, "play_bot", "webrec.py")));
 py.runPython("import sys; sys.path.insert(0, '/t'); import webrec");
 const rec = py.pyimport("webrec");

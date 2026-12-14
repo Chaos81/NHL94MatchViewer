@@ -13,7 +13,24 @@
 const TOOLS = ["export_match.py", "nhl94_helper.py", "share_game.py", "xg.py", "xg_snes.py", "deserve.py", "extract_sprites.py",
                "systems/__init__.py", "systems/common.py", "systems/genesis.py", "systems/snes.py", "systems/snes_layout.py",
                "systems/genesis_settings.py", "systems/snes_settings.py"];
-const HOME_FILES = ["viewer.html", "rink_gens.js", "rink_benches.js", "rink_snes.js", "rink_benches_snes.js"];
+const HOME_FILES = ["viewer.html", "rink_benches.js", "rink_benches_snes.js"];
+// the rink pictures: the site has the pictures, not the rink_*.js files the helper's folder has (tools/embed_rink.py
+// makes those, and they are not in the repository: the first live try, 2026-12-14, "rink_gens.js: 404"), so they are
+// made here, the picture as a data URL in the variable the viewer reads
+const RINKS = [["rink_gens.png", "rink_gens.js", "NHL94_RINK"], ["rink_snes.png", "rink_snes.js", "NHL94_RINK_SNES"]];
+async function rinkJs(png, variable) {
+  let type = "image/png";
+  try {                                          // as a JPEG where the browser can (a third the size), as embed_rink.py does
+    const bmp = await createImageBitmap(new Blob([png], { type }));
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    c.getContext("2d").drawImage(bmp, 0, 0);
+    png = new Uint8Array(await (await c.convertToBlob({ type: "image/jpeg", quality: 0.95 })).arrayBuffer());
+    type = "image/jpeg";
+  } catch (e) {}
+  let bin = "";
+  for (let i = 0; i < png.length; i += 0x8000) bin += String.fromCharCode.apply(null, png.subarray(i, i + 0x8000));
+  return new TextEncoder().encode(`window.${variable} = 'data:${type};base64,${btoa(bin)}';\n`);
+}
 let py = null, rec = null, busy = false;
 
 async function get(url) {                        // (the host now and then drops a request: four tries, as the page's)
@@ -37,6 +54,8 @@ async function init(m) {
                  ["/t/webrec.py", m.base + "play_bot/webrec.py"]];
   const data = await Promise.all(files.map(([, url]) => get(url)));
   files.forEach(([path], i) => put(path, data[i]));
+  const rinks = await Promise.all(RINKS.map(([png]) => get(m.base + png)));
+  for (let i = 0; i < RINKS.length; i++) put("/h/" + RINKS[i][1], await rinkJs(rinks[i], RINKS[i][2]));
   py.runPython("import sys; sys.path.insert(0, '/t'); import webrec");
   rec = py.pyimport("webrec");
 }
