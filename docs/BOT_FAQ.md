@@ -109,6 +109,17 @@ scored 4.2 goals a game to 2.5 and won 53 games to 17.
 **Will it mess with the menus?**
 No. It only presses buttons while play is running. It lets go in menus, the pause menu, replays and between periods.
 
+**Can I record my games and watch them back?**
+Yes (since 2026-12-14). Tick **Record my games** before the opening faceoff. The page records the game as the Match
+Viewer's helper records games played in RetroArch, and about half a minute after the final horn it offers three things:
+**Watch** opens the whole game in the Match Viewer in a new tab (the replay on the rink, team and player stats, shot
+maps, expected goals, clips of every goal); **Save game file** saves that viewer and the game as one .html file that
+opens in any browser and can be sent to anyone; **Save recording** saves the raw recording as a .zip, which is what to
+send if someone is going to analyse how you play. **Play a recording…** opens a saved recording again (with the ROM it
+was played on loaded) or a game file. A game you leave before the end (Reset game, or back to the menus) is kept if it
+had 45 seconds of play. Nothing is uploaded: the recording and the replay are made in your browser and exist only in
+that tab until you save them. Keep the tab in front while you play: a browser stops a page's game in a background tab.
+
 ## How the bot decides
 
 **Is it AI or machine learning?**

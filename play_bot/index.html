@@ -48,6 +48,14 @@
   ol { padding-left: 20px; margin: 6px 0; }
   footer { margin-top: 22px; font-size: 13px; }
   a { color: #7fb3ec; }
+  #recbar { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin: 0 0 12px; font-size: 13px; }
+  #recnote { flex: 1 1 260px; }
+  #recgames { margin: 0 0 10px; }
+  #recgames div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; padding: 8px 12px; background: #1a1f25;
+                  border: 1px solid #2a313a; border-radius: 8px; }
+  #recgames b { margin-right: 6px; }
+  #recgames a.btn { color: #e6e8eb; background: #26303b; border: 1px solid #3a4654; border-radius: 6px; padding: 5px 11px; text-decoration: none; }
+  #recgames a.btn:hover { background: #2f3b48; }
 </style>
 </head>
 <body>
@@ -79,6 +87,13 @@
       Changes take effect at once and are remembered in this browser.</p>
   </div>
 
+  <div id="recbar">
+    <label title="Records each game you play here, as the Match Viewer's helper records games played in RetroArch: after the final horn the page turns it into a replay with full stats, shot maps and clips. It all happens in this browser; nothing is uploaded."><input type="checkbox" id="rec_on"> Record my games</label>
+    <label class="file" for="recfile" title="A recording saved from this page (.zip) or a game file (.html): opens it in the Match Viewer. A recording needs the ROM it was played on loaded here first.">Play a recording…</label>
+    <input type="file" id="recfile" accept=".zip,.html,.htm">
+    <span class="muted" id="recnote"></span>
+  </div>
+  <div id="recgames"></div>
   <div id="status">Choose your ROM to start.</div>
   <div id="gamewrap"><div id="game"></div></div>
   <div id="statsbox"><h2>Game stats <span id="stnote" class="muted" style="font-weight:normal;font-size:13px">(live: the game's own counts, with attempts and possession counted by this page; hover a row for what it counts)</span></h2>
@@ -99,6 +114,13 @@
         <b>Full screen</b> (or a double-click on the game) fills the screen with the game; Esc leaves it. If the keys stop
         answering, click the game once: the keyboard goes to whatever was clicked last.</li>
     <li>The bot takes over controller 2 whenever play is running; it lets go in menus, the pause menu, replays and between periods.</li>
+    <li><b>Record my games</b> (tick it before the opening faceoff): the page records the game as it is played and, about half a
+        minute after the final horn, offers <b>Watch</b> (the whole game in the Match Viewer: the replay on the rink, team and
+        player stats, shot maps, expected goals, clips of every goal), <b>Save game file</b> (that viewer and the game in one
+        .html file: it opens in any browser and can be sent to anyone) and <b>Save recording</b> (the raw recording, a .zip:
+        what to send for an analysis of how you play). <b>Play a recording…</b> opens a saved recording or game file again. A
+        game left before the final horn is kept if it had 45 seconds of play (Reset game, or back to the menus, ends it).
+        Nothing is uploaded; the files exist only in this tab until you save them. Keep the tab in front while you play.</li>
   </ol>
   <footer class="muted">
     <a href="https://github.com/nhl94dotcom/NHL94MatchViewer/blob/main/docs/BOT_FAQ.md">Questions and answers</a> about the page and how the bot decides.
@@ -540,6 +562,112 @@ const SNES = {
 };
 let system = GEN;
 
+// ---------- recording and playback (2026-12-14, the user: so that anyone can record a game the way the helper does, and watch it) ----------
+// A web worker (rec_worker.js) with its own Python runs the helper's recorder and the converter unchanged
+// (webrec.py): after each emulated frame the page sends it the game's work RAM (Genesis: all 64 KB as the core keeps
+// it; SNES: banks $7E-$7F with an SA-1 build's moved ranges laid back, as tools/systems/snes.py reads them). The
+// worker decides what is play, and after the game hands back the one-file game page (the viewer with the game in it)
+// and the recording as a zip. Nothing is sent anywhere. Started only once the box is ticked or a recording is opened.
+let romData = null, recW = null, recReady = null, recBusy = false, recLive = false, recMeta = "", recMetaAge = 0, recIdle = 0;
+const recStats = stats.rec = { state: "off", games: 0, sent: 0, last: null, error: null };
+const recSay = t => { $("recnote").textContent = t; };
+function recStart() {
+  if (recReady) return recReady;
+  if (!romData) { recSay("Recording starts once a ROM is loaded."); return Promise.reject(new Error("no ROM")); }
+  recSay("Getting the recorder ready (about 10 MB the first time)…");
+  recStats.state = "loading";
+  recW = new Worker("rec_worker.js", { type: "module" });
+  recReady = new Promise((ok, bad) => {
+    recW.onmessage = ev => {
+      const m = ev.data;
+      if (m.type === "ready") recW.postMessage({ type: "rom", system: system === SNES ? "snes" : "genesis", name: romData.name, data: romData.buf });
+      else if (m.type === "rom") { recStats.state = "ready"; recSay($("rec_on").checked ? "Recorder ready: it starts at the opening faceoff." : ""); ok(); }
+      else if (m.type === "fail") { recStats.state = "failed"; recStats.error = m.error; recSay("The recorder didn't load (" + m.error + "): reload the page to try again."); recReady = null; bad(new Error(m.error)); }
+      else if (m.type === "event") recEvent(m);
+    };
+    recW.onerror = e => { recStats.error = e.message; recSay("The recorder stopped: " + e.message); };
+  });
+  recW.postMessage({ type: "init", pyodide: PYODIDE, base: new URL("../", location.href).href });
+  return recReady;
+}
+function recEvent(m) {
+  const vs = t => t ? t[0] + " vs " + t[1] : "";
+  if (m.event === "recording") { recLive = true; recStats.state = "recording"; recSay("Recording " + vs(m.teams) + "."); }
+  else if (m.event === "status") recSay(`Recording ${vs(m.teams)}: ${m.clock}.`);
+  else if (m.event === "ended") {
+    recLive = false; recStats.state = "ready";
+    if (!m.keep) recSay(`Not kept: only ${m.seconds} s of play.`);
+  }
+  else if (m.event === "converting") { recBusy = true; recStats.state = "converting"; recSay(`Making the replay of ${m.name} (about half a minute; the game goes on as usual)…`); }
+  else if (m.event === "idle") { recBusy = false; if (recStats.state === "converting") recStats.state = "ready"; }
+  else if (m.event === "converted" || m.event === "error") {
+    if (m.event === "error") { recStats.error = m.error; recSay("That didn't work: " + m.error + (m.zip ? " The recording itself is saved below." : "")); }
+    else recSay(m.played_back ? "Recording opened: " + m.title + "." : "Recorded: " + m.title + ".");
+    if (m.page || m.zip) recAdd(m);
+  }
+}
+function recAdd(m) {
+  const row = document.createElement("div"), safe = (m.title || m.name).replace(/[^\w.-]+/g, "_");
+  const b = document.createElement("b"); b.textContent = m.title || m.name; row.appendChild(b);
+  const link = (text, blob, file, title) => {
+    const a = document.createElement("a");
+    a.className = "btn"; a.textContent = text; a.href = URL.createObjectURL(blob); a.title = title;
+    if (file) a.download = file; else { a.target = "_blank"; a.rel = "noopener"; }
+    row.appendChild(a);
+    return a.href;
+  };
+  if (m.page) {
+    const page = new Blob([m.page], { type: "text/html" });
+    link("Watch", page, null, "The whole game in the Match Viewer, in a new tab");
+    link("Save game file", page, `${safe}_${m.name}.html`, "The viewer and this game in one file: it opens in any browser and can be sent to anyone");
+    recStats.pageBytes = m.page.byteLength;
+  }
+  if (m.zip) { link("Save recording", new Blob([m.zip], { type: "application/zip" }), m.name + ".zip", "The raw recording (the helper's format): for an analysis, or to open here again with Play a recording"); recStats.zipBytes = m.zip.byteLength; }
+  $("recgames").prepend(row);
+  recStats.games++; recStats.last = m.title || m.name;
+}
+// one frame of the game's memory to the recorder (not while it converts: the frames would pile up in its queue)
+function recFrame(team, version) {
+  if (!recW || recStats.state === "loading" || recStats.state === "failed" || recBusy || !$("rec_on").checked) return;
+  if (++recMetaAge >= 60 || !recMeta) {             // the bot's side and name, the sliders: kept with the recording
+    recMetaAge = 0;
+    const meta = { skill: Object.fromEntries(["cb_on", ...SKILLS].map(k => [k, k === "cb_on" ? +$("sk_cb_on").checked : +$("sk_" + k).value / 100])) };
+    if (team !== undefined) meta.bot = { side: team, version: botName(version) };
+    const text = JSON.stringify(meta);
+    if (text !== recMeta) { recMeta = text; recW.postMessage({ type: "meta", meta }); }
+  }
+  let b;
+  if (system === SNES) {
+    b = heap().slice(ram, ram + 0x20000);
+    if (bw !== null) for (const [lo, hi, to] of SA1_MOVED) b.set(heap().subarray(bw + to, bw + to + hi - lo), lo);
+  } else b = heap().slice(ram, ram + 0x10000);
+  recW.postMessage({ type: "frame", t: performance.now(), ram: b.buffer }, [b.buffer]);
+  recStats.sent++;
+}
+function recStop() { if (recW && recLive) recW.postMessage({ type: "stop" }); }
+try { $("rec_on").checked = new URLSearchParams(location.search).get("record") === "1" || localStorage.getItem("nhl94bot_rec") === "1"; } catch (e) {}
+$("rec_on").addEventListener("change", () => {
+  const on = $("rec_on").checked;
+  try { localStorage.setItem("nhl94bot_rec", on ? "1" : "0"); } catch (e) {}
+  if (on) { if (ram !== null) recStart().catch(() => {}); else recSay("Recording starts with the game."); }
+  else { recStop(); recSay(""); }
+  $("rec_on").blur(); focusGame();
+});
+$("recfile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  if (/\.html?$/i.test(f.name)) { window.open(URL.createObjectURL(f), "_blank", "noopener"); return; }   // a game file plays as it is
+  if (!romData) { recSay("Choose the ROM this game was played on first (above), then open the recording."); return; }
+  if (recLive || recBusy) { recSay("A game is being recorded or converted: open the recording after it."); return; }
+  try {
+    await recStart();
+    const data = await f.arrayBuffer();
+    recW.postMessage({ type: "playback", data }, [data]);
+  } catch (x) {}
+});
+window.addEventListener("beforeunload", e => { if (recLive || recBusy) { e.preventDefault(); e.returnValue = ""; } });   // a recording under way would be lost
+
 // ---------- the loop ----------
 const held = new Set();
 function press(buttons) {
@@ -565,11 +693,17 @@ function tick() {
   if (sawPlay && (nowPlaying || statsLive)) updateStats(!nowPlaying);
   statsLive = nowPlaying;
   const frame = rw(system.frame);
-  if (frame === lastFrame) return;
+  if (frame === lastFrame) {
+    // the game's frame counter stands still on some screens (after the final horn, the pause menu): the recorder still
+    // has to see them, and its clock to move on, to end a recording as the helper does (a look 10 times a second)
+    if (recLive && performance.now() - recIdle > 100) { recIdle = performance.now(); recFrame({ 1: 0, 2: 1 }[rw(system.cont[1])], +$("version").value); }
+    return;
+  }
   if (lastFrame !== null) { const d = (frame - lastFrame) & 0xFFFF; if (d > 1 && d < 600) stats.missed += d - 1; }
   lastFrame = frame; stats.frames++;
   const team = { 1: 0, 2: 1 }[rw(system.cont[1])];
   const version = +$("version").value;
+  recFrame(team, version);
   const playing = system.inPlay();
   if (playing && system === GEN) countLive();
   const live = team !== undefined && playing;
@@ -625,6 +759,7 @@ async function onGameStart() {
   try { await botReady; } catch (e) { say("Couldn't load the bot: " + e, true); return; }
   say(`Bot ready: ${system.ready}.`);
   setInterval(tick, 2);
+  if ($("rec_on").checked) recStart().catch(() => {});
 }
 
 // ---------- controls: the Genesis buttons laid out in a row (RetroPad: Genesis A = Y 1, B = B 0, C = A 8) ----------
@@ -651,6 +786,7 @@ function resetControls() {
 let botReady = null, started = false;
 function start(name, buf) {
   system = /\.(sfc|smc|fig|swc)$/i.test(name) ? SNES : GEN;
+  romData = { name, buf };
   if (system === SNES) snesVersions();
   $("sk_cbon_l").hidden = $("sk_cb_l").hidden = $("sk_cb_t").hidden = system === SNES;
   // the ROM button stays, as Change ROM (2026-12-12, the user: change the ROM or the system without reloading by hand)
@@ -724,6 +860,7 @@ $("resetgame").onclick = () => {
   // ask whenever a game has been played since the last reset (paused or between periods too)
   if (ram !== null && sawPlay && !confirm("Reset the game? The game in progress will be lost.")) return;
   press([]);
+  recStop();
   system.reset();
   lastFrame = null; lastPeriod = null; sawPlay = false;
   statsShown = false; $("statsbox").style.display = "none"; cntReset();

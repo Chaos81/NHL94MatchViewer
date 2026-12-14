@@ -2834,3 +2834,28 @@ bullet below).
   side, PASS (0 frames missed, the bot's shots and a goal, the box equal to the game). Headless, one whole game of the
   bot on the same build: 5-0, 17 shots to 15. The bot was tuned on retail and isn't measured on SA-1 builds (60 game
   steps a second, more contact); the 32-team builds are not checked yet.
+- Recording and playback on the page (2026-12-14, the user: so that someone else can record a game the way we do, and
+  watch it). A "Record my games" box and a "Play a recording…" button. The recorder is a module web worker
+  (`play_bot/rec_worker.js`; Pyodide 314 runs in no classic worker, and importScripts of it fails) with its own Pyodide
+  running `play_bot/webrec.py`, which is the helper's code unchanged: `nhl94_helper.Recording` on each system's `View`
+  decides what is play and writes captures/<name>/ (capture.json, fast.bin.gz, full.bin.gz) in the worker's memory,
+  `export_match.main` converts it, `share_game.make_game_file` makes the one-file game page. `systems/process.py`
+  (Windows' memory reads) is replaced by an empty module before the import, and the helper's `time.perf_counter` is the
+  page's clock, sent with each frame. After every emulated frame the page sends the game's work RAM (Genesis 64 KB as
+  the core keeps it; SNES banks $7E-$7F with an SA-1 build's moved ranges laid back), and 10 times a second while the
+  frame counter stands still (after the final horn it does: without that the recording never ended). The first live
+  frame is the first sample. capture.json gets `recorded_by` "play_bot", `bot` {side, version} (season.py marks that
+  side as the bot's when the session log has nothing) and `skill` (the sliders). After a game: Watch (the game file as
+  a blob in a new tab), Save game file (.html), Save recording (.zip: the capture folder, stored). Play a recording
+  takes that zip (the loaded ROM must have the recording's fingerprint) or a game file. A stop by the page (Reset game,
+  the box unticked) keeps the helper's rule (45 s of play, or a goal), and the next recording waits for the menus or a
+  new game, as after a final horn. Nothing leaves the browser.
+  Checks: `node tests/webrec_check.mjs PYODIDE_DIR CAPTURE ROM` (a helper's recording fed to webrec.py frame by frame
+  in Node: the recording it writes is the helper's sample for sample, the zip plays back; the match equal in all 69
+  parts to tools/export_match.py's of the same recording; Genesis 28,683 samples, converted in 25 s with 495 MB;
+  SNES 23,346, 14 s, 886 MB) and `node tests/webbot_record.mjs [PLAY] [PORT] [snes]` (headless Edge: a game recorded
+  to the final horn with the clock shortened, converted in the page in 4-8 s, the game file opened in the viewer with
+  no script error, the zip played back; SNES: left by Reset game after 70 s, kept and converted): PASS on both, and
+  `webbot_check.mjs` still PASS. In a background tab the browser stops the game itself (the frame hook), so nothing is
+  recorded there. Not done: a recording under way is lost if the tab is closed (the page asks first); a rematch begun
+  while the last game converts starts its recording when the conversion ends.

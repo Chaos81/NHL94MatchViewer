@@ -249,6 +249,12 @@ def summarize(m, name, date=None):
         version = bot_games.bot_session(name)
     except ImportError:
         version = None
+    if version is None:      # a game recorded on the bot's web page (play_bot/webrec.py): its capture.json names the bot
+        try:
+            import json as _json
+            version = (_json.loads((ROOT / "captures" / name / "capture.json").read_text()).get("bot") or {}).get("version")
+        except (OSError, ValueError):
+            version = None
     if version is not None and m.get("pad2Team", -1) in (0, 1):
         bot = {"side": m["pad2Team"], "version": version}
         humans[m["pad2Team"]] = False
