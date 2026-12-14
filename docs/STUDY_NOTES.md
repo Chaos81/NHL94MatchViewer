@@ -13706,3 +13706,8 @@ One recorded game on the bot's page (BOS, the user, 4-3 over the bot's DET), pla
   shots +1.94 +- 0.84. No difference seen in bot against bot, whose attackers seldom skate across. On by the user's
   word, still SNES Bot 8; `gk_cfg=side_out:0` is the bot without it. Its effect on the move itself is for the user's
   games.
+- The user against SNES Bot 8 with the rule on, one game on the page (2026-12-14, recorded from Chrome: the first SNES
+  game read in a browser by tests/helper_browser.py, no change needed): lost 0-2, 21 shots, no cross-crease goal in a
+  game spent trying for one. The bot had its goalie on 18 of the 21 shots (the 3 others: a loose-puck touch and two
+  from 150+ out), a median 2.7 off the shot line. Of 6 carries across the middle within 90 of the goal line the goalie
+  was the bot's on 5; on the sixth (46 out, a slow carry, no shot) it was not taken: cause not looked into.
