@@ -307,7 +307,11 @@ class SnesBot(bot.Bot):
         self.gk112 = bool(gk)
         if isinstance(gk_cfg, str):
             gk_cfg = {k: (v == "1" if k == "alone" else float(v)) for k, v in (p.split(":") for p in gk_cfg.split("+"))}
-        self.gk_cfg = dict(bot.GK112, take="X", leave="B", **(gk_cfg or {}))
+        # side_out / side_mid (2026-12-13, the user: the cross-crease move is stronger still on the SNES): as GENS Bot 114,
+        # a carrier within 80 of the goal line and 100 of the middle is a threat at any heading. Against SNES Bot 8
+        # without it on manual goalies, 27 pairs: -0.13 +- 0.32 goals a game (60 / 70: -0.14 +- 0.28 in 18): no
+        # difference seen; "gk_cfg=side_out:0" is the bot without it
+        self.gk_cfg = dict(bot.GK112, take="X", leave="B", **dict({"side_out": 80, "side_mid": 100}, **(gk_cfg or {})))
         # otp (2026-12-13; SNES Bot 8): people's SNES one-timer pass, bot.py's OTPASS on snes_ot_passes.json (492 passes,
         # 0.2 of them scored: the Genesis's 0.4, so "rate" 0.2). otp_cfg "rate:0.25+near:3" (snes_bot_vs's options)
         self.otp_on = bool(otp)

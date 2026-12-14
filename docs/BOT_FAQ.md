@@ -147,7 +147,7 @@ than out-reacting you.
 **And on defence?**
 - It chases and checks the puck carrier.
 - When it's behind the play, it bursts back. It bursts for a loose puck too (since 13 December 2026: a player was outracing it).
-- It takes its own goalie (Goalie option on Manual) when you come in on its net, and since 13 December 2026 also when you skate across in front close in: left to the computer's goalie, that move scored easily.
+- It takes its own goalie (Goalie option on Manual) when you come in on its net, and since 13 December 2026 also when you skate across in front close in: left to the computer's goalie, that move scored easily. The SNES bot does the same.
 - It shoots at once at an open net: your goalie well out of his net and off the puck's line to it, or pulled (since 13 December 2026).
 - It switches to a teammate who is between the puck and the net.
 

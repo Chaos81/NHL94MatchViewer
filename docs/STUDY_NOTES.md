@@ -13699,3 +13699,10 @@ One recorded game on the bot's page (BOS, the user, 4-3 over the bot's DET), pla
   67% of rushes with it, 56-61% without; within 150, 110 or 80 the same (67%, 68%, 63%). In whole games about one a
   game (8 in 10 games, 3 of them with the goalie pulled): too few to count goals there.
 - The Genesis page check passes with both.
+- The same on the SNES (the user: the move is stronger still there). snes_bot's goalie is bot.py's GK112, so only the
+  setting: side_out 80 / side_mid 100 against SNES Bot 8 without it, manual goalies (snes_bot_vs.py with
+  NHL94_SNES_MANUAL=1; a first start without it was stopped), 27 distinct pairs: -0.13 +- 0.32 goals a game (the first
+  18: -0.64 +- 0.39; 9 more: +0.89 +- 0.42; 9 repeated seeds gave the same games); 60 / 70, 18 pairs: -0.14 +- 0.28,
+  shots +1.94 +- 0.84. No difference seen in bot against bot, whose attackers seldom skate across. On by the user's
+  word, still SNES Bot 8; `gk_cfg=side_out:0` is the bot without it. Its effect on the move itself is for the user's
+  games.
