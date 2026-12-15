@@ -13792,4 +13792,7 @@ nhl94_2026_sa1_qr_after AEF60703. Scripts `gen_qr_menu_check.py`, `snes_qr_menu_
   controller 1's A leaves), the menu (on retail with the report). The computer on both sides with no controller on a
   team (a 2-2 tie after overtime): the code waits for controller 1. None of the four has season shootouts, so a
   shootout game's menu couldn't be played.
+  Then nhl94snes_qr_after_shootout 3498DF3C (a shootout after a tied 3rd, no overtime; `play ... tie`): the shootout
+  (10 attempts), then the code (7/7, controller 1 leaves it), then the full game-over list with QR Code last (16
+  items), shootoutmode 0 at the end; X on Player Stats gives the code. L not leaving the code is intended (NOSE4Web).
 

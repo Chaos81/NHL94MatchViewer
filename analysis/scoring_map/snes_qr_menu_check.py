@@ -4,9 +4,10 @@ gen_qr_menu_check.py). The game-over pause list (gsp 4) has a 16th item, QR Code
 then back to the menu); with "after the game" on, PeriodOver's Intermission call shows the code once at gsp 4 when
 shootoutmode ($1D81) is 0, waiting on the first pad with a team.
 
-  play ROM OUT [cvc|quick]   a game from power-on as snes_qr_check.play (pad 1 on its team, idle; cvc: the computer on
+  play ROM OUT [cvc|cvc0|quick|tie]   a game from power-on as snes_qr_check.play (pad 1 on its team, idle; cvc: the computer on
         both sides while the clock runs, the pads put back for each period's last seconds and the menus; quick: every
-        clock set to 2 s, a 0-0 game). live.state in play. From gsp 4 every 6th frame is looked at and each new kind of
+        clock set to 2 s, a 0-0 game; tie: the same in regulation only, so a
+        tied 3rd goes on to overtime or a shootout; cvc0: the computer on both sides to the end). live.state in play. From gsp 4 every 6th frame is looked at and each new kind of
         screen kept (OUT/sNNNNNN_KIND.png; code = two colours); at the first code: decoded against RAM, qr.state,
         600 frames with nothing pressed (it must stay), A on controller 2 (it must stay), A on controller 1; then on
         until the menu's picture stands 10 s: end.state. OUT/log.json
@@ -76,6 +77,10 @@ def play(rom, out, mode=""):
             log["events"].append(dict(f=f, gsp=g, score=[e.w(Q.SCORE), e.w(Q.SCORE + 2)], shootoutmode=e.w(SHOOTOUTMODE)))
         if c > 300 and g < 3:
             setw(e, CLOCK, 300)
+        if mode == "tie" and g < 3 and 10 < c and e.w(CLOCKSTOP) == 0 and not e.w(SFLAGS) & 1 and e.w(0x1A10) == 0:
+            setw(e, CLOCK, 2)                             # every period 2 s and the score kept level: tied after the 3rd
+            setw(e, Q.SCORE, 0)
+            setw(e, Q.SCORE + 2, 0)
         if mode == "quick" and g < 4 and 10 < c and e.w(CLOCKSTOP) == 0 and not e.w(SFLAGS) & 1 and e.w(0x1A10) == 0:
             setw(e, CLOCK, 2)
         if mode == "cvc0" and g < 4 and f % 600 == 0 and e.w(0x1A10) == 0:
