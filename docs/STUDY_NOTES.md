@@ -13825,3 +13825,22 @@ light-blue body: nhl94_cup_in_game.bin (751DB915) on retail and cdl12_cup_in_gam
 - Harness lessons: gmeog is bit 14 of the gmode word ($C2EA: bset on the high byte); setting gamelevel 3 / bosgames 7
   before period 3's clock runs crashed the game (ILLEGAL INSTRUCTION) on the control and retail-with-nops alike; the
   Cup skate goes on until a button; C presses after a game can wander the menus into new playoffs.
+
+## NOSE4Web's Stars of the Game crash fix (Genesis, 2026-12-15)
+
+`TakeTopStarScore` ($185E0) took a score only if it was above 0. When fewer than three scores were above 0, it cleared
+four bytes at a stale a1 and returned a junk slot. NOSE4Web's fix: `moveq #-1,d0` at $185E8 and `not.l (a1)` at $185FC,
+so a taken score is negated and scores of 0 can be taken. Builds: cdl12_stars_fix (AD828A1A; the original CDL Season 12
+plus 5 bytes: the fix and the checksum) and nhl94_stars_fix (D48D9BFB; retail with NOSE4Web's Three stars (lines off),
+the boot checksum test removed, plus the fix). `gen_stars_fix_check.py`: each build against a control (the fix put
+back; for CDL that is byte for byte the original ROM), computer games from power-on with the same seed.
+
+- **0-0 games** (every period's clock set to 2 s, into overtime and out of it at 0-0): both controls crash under the box
+  (CDL "ADDRESS ERROR 0018BD04 / 001DE05F", as found on 2026-12-14; retail with the Three stars setting "0018BD04 /
+  00008893"). Both fixes show the home team's slots 0, 1 and 2 at score 0, then go on to the next game. Those slots
+  hold the home goalies first, so the two goalies are the first two stars.
+- **12 games played out** (four 5-minute games and two with regulation cut to 0-0 and overtime played, on each ROM). Scores, home
+  first: retail 0-2, 4-1, 2-1, 0-0 after overtime, 1-0 OT, 1-0 OT; CDL 2-1 OT, 1-3, 2-1 OT, 1-0, 1-0 OT, 1-0 OT.
+  That is six overtime winners with the $7FFFFFFF scorer. RAM at the end of the game is identical on both ROMs. The fix's three picks are always the three highest
+  scores. The box is identical pixel for pixel. Frames differ only after the box is drawn, in the crowd and skaters:
+  `moveq` and `clr.l Dn` take a different number of cycles, and the game's random numbers read the HV counter.
