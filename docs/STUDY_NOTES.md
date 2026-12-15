@@ -13844,3 +13844,41 @@ back; for CDL that is byte for byte the original ROM), computer games from power
   That is six overtime winners with the $7FFFFFFF scorer. RAM at the end of the game is identical on both ROMs. The fix's three picks are always the three highest
   scores. The box is identical pixel for pixel. Frames differ only after the box is drawn, in the crowd and skaters:
   `moveq` and `clr.l Dn` take a different number of cycles, and the game's random numbers read the HV counter.
+
+## NOSE4Web's shot map (Genesis, 2026-12-15)
+
+Builds: nhl94_shotmap (DD36A685), nhl94_shotmap_qr (AC5426B1), CDL12_shotmap (340E7A75), CDL12_shotmap_qr (FCBD33AD).
+The log is kept at $FFED00 (4 bytes a shot). Shot Map is the menu's last item, or the second to last with QR Code on.
+Script: `gen_shot_map_check.py`.
+
+- **Bytes.** The hooks are at $C346, $12F44, $12FB4 and $101A4, plus the menu table ($131D1). On retail the build is
+  2 MB, with its code at $FFAC0 and $100000-$101C69, and the boot checksum test is nopped. CDL12_shotmap also carries
+  NOSE4Web's own versions of two CDL options, applied with the hacks: the three stars (a shot faced 900, not smozROM's
+  4000, at $18706) and the plus-minus log clear ($17136, code moved to $1ED032).
+- **The log in play** (19 computer games recorded and converted, 5-minute periods, all four builds; every frame
+  watched). Every entry is within 2 px of its shooter's place through the map's rule. Home marks are on the right
+  and visitors' on the left in every period (P1-P3 and overtime: 391 home, 2 left of centre; 342 visitors, 3 right of
+  centre). Nothing was noted with the clock stopped, in a highlight or a shootout. Goals equal Game Stats in all 19.
+  Goals credited without a shot sit on a skater of the scoring team.
+- **Shots on goal don't match Game Stats in 12 of 19 games**: 25 saves too many. Each was set by the goalie-touch rule
+  16-23 frames after the shot, and the game's shot count didn't rise. a2touchpuck clears sf2shot in the original, so
+  ChkShotStat can only count a save before the goalie's touch. If the flag is still set when the goalie touches, the
+  game has not counted the shot and never will. The goalie-touch "save" is always one the game doesn't count.
+  Shots off the boards stay missed (collide94's wall bounce clears sf2shot), which agrees with the game.
+- **The screen.** VDP register 18 is $1C (the window over all 28 rows) while the map shows, on all four builds. The
+  window replaces plane A, so the marks, words and counts on plane A can't be seen: only plane B's rink shows, and the
+  code fills the window with the font's blank. With register 18 cleared in a copy of the state (`visible`), the map is
+  right: the key, both teams, the counts, the views All / 1st / 2nd / 3rd / Overtime (overtime only with a shot in
+  it), and wrapping both ways. Goals are drawn as red discs, not blue.
+  - A full log (184 shots spread over the rink): every mark drawn. The vblank counter stands 3 frames with 36 shots and
+    16 frames with 184; a view's redraw takes under a frame.
+  - Leaving with A, B, C or START returns to the menu on its item. The next period starts at the same frame with the
+    same colours as without the map.
+  - QR builds: both items are there, and QR Code works after the game and from the menu.
+- **A new game keeps the last game's map** until its first shot. A game with no shots (2-second periods) after a full
+  game showed the old 36 shots at every break. The console's reset leaves the log in place (the boot doesn't clear
+  $FFED00). A reset right after a game's first shot (4:52 left), then a new game whose first shot came at 4:33,
+  merged the two: the rule starts fresh only with an earlier period or more time left. The pause menu in play has no
+  Exit Game.
+- **RAM:** $FFED00-$FFEFFF unwritten on CDL_dynasty_03_FINAL, Franchise Mode 2002 and NHL2008 (`gen_ram_use_check`),
+  as on nhl94, CDL 12, DPWM3, GDL 4, IDL5 and RGDL before. NOSE4Web's other NHL 94 hacks go up to $FFEC6B (posts).
