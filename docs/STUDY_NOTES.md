@@ -13795,4 +13795,11 @@ nhl94_2026_sa1_qr_after AEF60703. Scripts `gen_qr_menu_check.py`, `snes_qr_menu_
   Then nhl94snes_qr_after_shootout 3498DF3C (a shootout after a tied 3rd, no overtime; `play ... tie`): the shootout
   (10 attempts), then the code (7/7, controller 1 leaves it), then the full game-over list with QR Code last (16
   items), shootoutmode 0 at the end; X on Player Stats gives the code. L not leaving the code is intended (NOSE4Web).
+- NHL '95 (`gen95_qr_menu_check.py`; nhl95_qr_menu 1C9E3C54, nhl95_qr_after 52BD6E72, w18_qr_after E2DAFAA5,
+  w18p_qr_after C961C106): QR Code the last line of the STATS tab (line 4; 5 in the playoff menu) on all four; the code
+  10/10 sections; A / B / C / START back to the menu on QR Code, the box as before; Game Stats and Player Stats as
+  without the code; C on Player Stats still gives it. After the game (the three after builds; season, playoff, a 0-0
+  game into sudden-death overtime): Stars of the Game, then the code (stays untouched, controller 2's A does nothing,
+  controller 1's A leaves), then the menu; none after the 3rd of the tied game, none on the menu-only build. No season
+  shootouts on these builds.
 
