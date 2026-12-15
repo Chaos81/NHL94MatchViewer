@@ -13803,3 +13803,25 @@ nhl94_2026_sa1_qr_after AEF60703. Scripts `gen_qr_menu_check.py`, `snes_qr_menu_
   controller 1's A leaves), then the menu; none after the 3rd of the tied game, none on the menu-only build. No season
   shootouts on these builds.
 
+## NOSE4Web's redrawn Stanley Cup in the skater's hands (Genesis, 2026-12-15)
+
+NOSE4Web's trial builds give the Cup a player skates with after the final (SPAstanley, frames 217-224, SPFcup) a
+light-blue body: nhl94_cup_in_game.bin (751DB915) on retail and cdl12_cup_in_game.bin (B480686A) on CDL Season 12.
+- Bytes: only the Cup's sprite tiles change ($6E944-$6F357: tiles 2134-2214, 400 bytes; tile 2209, shared with goalie
+  frames, untouched), the header checksum, and a backup block marked NOSECUPF ($FFAC0 on retail, $1ED032 on CDL 12). On
+  retail the build is 2 MB (1422 bytes of data at $100000) and the power-on checksum test is three nops at $300; the
+  NOSECUPF block sits over the old checksum routine. Skipping the test changes the timing from power-on, so retail
+  itself can't be played in step: each trial was played against a control, the trial with the original tile bytes put
+  back (gen_cup_skate_check.py control).
+- Every sprite frame 0-869 forced on the skaters in play (gen_frame_edit_check.py), both builds against their originals:
+  only 217-224 differ, in one colour (139,206,238); goalie frames 674, 690 and 728 and all others the same.
+- Whole games from power-on, control against trial, every frame's screen hashed (gen_cup_skate_check.py play): the
+  final faked with 4 s left (gamelevel 3, bosgames 7; home and visiting winners; one run turning the skater round every
+  48 frames) and real New Playoffs (single games, Team 1 made to win every round, no memory set; the visitor won both
+  finals). The only frames that differ are those with a Cup frame on the ice: 0 others in 12 + 2 games, through play,
+  the stars, the end menu, Playoff Stats, the Stanley Cup "Champions" screen, the playoff tree and the next playoffs'
+  matchups. Each of the 8 frames' changed pixels have the same shape as NOSE4Web's before / after pictures (mirrored
+  for the players drawn mirrored), in every facing seen.
+- Harness lessons: gmeog is bit 14 of the gmode word ($C2EA: bset on the high byte); setting gamelevel 3 / bosgames 7
+  before period 3's clock runs crashed the game (ILLEGAL INSTRUCTION) on the control and retail-with-nops alike; the
+  Cup skate goes on until a button; C presses after a game can wander the menus into new playoffs.
