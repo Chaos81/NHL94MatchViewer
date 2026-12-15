@@ -13895,3 +13895,17 @@ Script: `gen_shot_map_check.py`.
   - A no-shot game after a full one: the log is 0 at every break and its map empty. A reset after one or three shots,
     then a new game: the count is 0 when the new game starts. QR builds: QR Code (last) and Shot Map (second to last)
     both work, and the code shows after the game.
+- **CDL12_shotmap_posts** (A3EF5C34: CDL Season 12, the shot map, posts and the stars fix; hooks $7746 posts' clear,
+  $774E the shot map's, $14724 posts' counter):
+  - Posts placed (`gen_posts_check.py placed`): 76 deflections off the posts and crossbar of both nets, each counted
+    once. With lastplayer set to each of the 12 skaters, 336 of 336 went to the right team. None were counted with no
+    shooter, the clock stopped, a highlight or the shootout bit. Game Stats' Posts row reads as set (`gen_posts_screens.py`:
+    visitors 7, home 3) and scrolls cleanly.
+  - Shots off the post (`gen_shot_map_check.py posts`): 450 scripted shots by the home centre at the top net (Shot
+    Accuracy 0, three seeds a spot). 11 went off a post: each was counted for home, shown on the map as a save, and
+    counted by Game Stats as a shot. Over all 450, every map save or goal was a +1 in Game Stats and every miss +0.
+  - 10 computer games (6 recorded with the log watched, 4 by gen_posts_check): no post came up. Shots and goals equal
+    Game Stats in all 6. A 0-0 game passed the Stars of the Game.
+  - Start of a game: before Exit Game, and before a reset, $FFDEA4-$FFDEB3 were set to $1234 and the posts to 1 / 2
+    (the log held 34 and 3 shots). At the next game's first frame of play the log count, both posts words and all of
+    $FFDEA4-$FFDEB3 were 0, both times. The 4 posts games started at 0 too.

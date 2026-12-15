@@ -26,6 +26,10 @@ visitors; bits 3-4 period). The screen (the menu's last item) uses $FFE000-$E7FF
         each of its breaks (g2_*.state for `menu`)
   quit ROM OUT        three shots into a game, the console's reset (the pause menu in play has no Exit Game), a new
         game: the log after the reset and when the new game's first shot comes
+  posts ROM OUT   shots off the posts (builds with NOSE4Web's posts count): from a moment of play, the home skater in
+        record 2 given the puck at spots across the top net's mouth (x -60..60, y 150-200) with the goalie moved to the
+        corner and the rest parked, C tapped with no direction, Left or Right; per shot the posts counts, the map's
+        new entry and its kind, the home shots and goals in Game Stats
 One emulator a process."""
 import json
 import subprocess
@@ -37,6 +41,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 LOG, MAGIC, MAXSHOTS = 0xED00, 0x534D, 184
+SEED = 0xD066
 GMODE, GMODE2, SFLAGS2, GSP, CLOCK, SHOTPL = 0xC2EA, 0xC2FA, 0xC2EE, 0xC466, 0xC468, 0xBED8
 BASE, SZ = 0xB04A, 0x80
 HOME, AWAY = 0xC6CE, 0xCA32          # team stat blocks: +0 shots, +$C goals
@@ -72,7 +77,8 @@ def signed(v):
 
 
 def make_watch(log):
-    state = {"n": 0, "kinds": [], "mark": None}
+    state = {"n": 0, "kinds": [], "mark": None, "posts": None}
+    log.setdefault("posts", [])
 
     def watch(e, frame):
         n, ent = entries(e)
@@ -102,8 +108,13 @@ def make_watch(log):
                 log["kind_changes"].append(dict(common, i=i, old=state["kinds"][i], new=k))
                 state["kinds"][i] = k
         state["n"] = n
+        pw = [e.w(0xE906), e.w(0xEC6A)]                 # NOSE4Web's posts counts (home, visitors), on builds with them
+        if state["posts"] is not None and pw != state["posts"]:
+            log["posts"].append(dict(common, was=state["posts"], now=pw, pending=signed(e.w(LOG + 2)), n=n,
+                                     lastplayer=e.w(0xBEDA), shotpl=e.w(SHOTPL)))
+        state["posts"] = pw
         if e.w(GSP) >= 4 and "end" not in log:
-            log["end"] = dict(common, n=n, entries=ent, home_shots=e.w(HOME), away_shots=e.w(AWAY),
+            log["end"] = dict(common, n=n, entries=ent, posts=pw, home_shots=e.w(HOME), away_shots=e.w(AWAY),
                               home_goals=e.w(HOME + 0xC), away_goals=e.w(AWAY + 0xC))
     return watch
 
@@ -174,6 +185,15 @@ def report(out):
             # home shoots right: a home shot's x right of centre (160) unless taken from its own half
         res["place_off_px"] = dict(max=max(off) if off else None, over2=sum(o > 2 for o in off), n=len(off))
         res["team_bit_wrong"] = bad_side
+        pk = []
+        for pe in log.get("posts", []):
+            team = 0 if pe["now"][0] != pe["was"][0] else 1
+            i = pe["pending"] if pe["pending"] >= 0 else pe["n"] - 1
+            pk.append(dict(f=pe["f"], team="home" if team == 0 else "vis", lastplayer=pe["lastplayer"],
+                           lastplayer_team="home" if pe["lastplayer"] < 6 else "vis",
+                           entry=i, entry_kind=KINDS[final[i][2] & 3] if 0 <= i < len(final) else None,
+                           entry_team=("vis" if final[i][2] & 4 else "home") if 0 <= i < len(final) else None))
+        res["posts"] = dict(end=end.get("posts"), events=pk)
         res["noted_while_stopped"] = stopped
         if m:
             res["vs_converter"] = vs_converter(log, m)
@@ -250,7 +270,7 @@ def play_states(e, out, mode, prefix=""):
             (out / f"{name}.state").write_bytes(e.serialize())
             e.screenshot(out / f"{name}.png")
             n, ent = entries(e)
-            info[name] = dict(gsp=g, n=n, mark=e.w(LOG + 0xC), score=[e.w(HOME + 0xC), e.w(AWAY + 0xC)],
+            info[name] = dict(gsp=g, n=n, mark=e.w(LOG + 0xC), posts=[e.w(0xE906), e.w(0xEC6A)], score=[e.w(HOME + 0xC), e.w(AWAY + 0xC)],
                               shots=[e.w(HOME), e.w(AWAY)], entries=ent)
             print(name, {k: v for k, v in info[name].items() if k != "entries"}, flush=True)
             still, last = 0, None
@@ -450,6 +470,24 @@ def full(rom, out, name):
     print(json.dumps(res))
 
 
+def starts(e):
+    """What StartGame clears, read at a game's first frame of play: the log's count, the posts, homedirpresses /
+    awaydirpresses ($FFDEA4-$FFDEB3)."""
+    return dict(log_n=e.w(LOG), posts=[e.w(0xE906), e.w(0xEC6A)],
+                dirpresses=[e.w(a) for a in range(0xDEA4, 0xDEB4, 2)])
+
+
+def dirty(e):
+    """Before leaving a game: the start-of-game words made non-zero, so their clearing shows (pads off leave
+    dirpresses 0; posts set only if the game had none)."""
+    for a in range(0xDEA4, 0xDEB4, 2):
+        e.setw(a, 0x1234)
+    if not (e.w(0xE906) or e.w(0xEC6A)):
+        e.setw(0xE906, 1)
+        e.setw(0xEC6A, 2)
+    return starts(e)
+
+
 def newgame(rom, out):
     import gen_ot_check as G
     from gen_qr_check import Sys94 as S, ensure_menu, image, press
@@ -467,8 +505,10 @@ def newgame(rom, out):
         press(e, "UP")
     e.run(4, hold=["C"])
     e.run(300)
+    res["game1_before_new"] = dirty(e)
     if not G.into_play(e):
         res["error"] = "no second game"
+    res["game2_start"] = starts(e)
     info2 = play_states(e, out, "tie", "g2_")
     res["game2"] = {k: {kk: vv for kk, vv in v.items() if kk != "entries"} for k, v in info2.items()}
     (out / "newgame.json").write_text(json.dumps(res, indent=1))
@@ -485,7 +525,8 @@ def quit_early(rom, out):
     e = start(rom, out, 0)
     res = {}
     f = 0
-    while e.w(LOG) < 3 and f < 60 * 60 * 10:
+    goal = int(__import__("os").environ.get("NHL94_QUIT_AFTER_POSTS", "0"))
+    while (e.w(LOG) < 3 or (goal and sum([e.w(0xE906), e.w(0xEC6A)]) < goal)) and f < 60 * 60 * 30:
         if f % 60 == 0:
             pads_off(e, S)
         e.run(1)
@@ -493,11 +534,13 @@ def quit_early(rom, out):
     n, ent = entries(e)
     res["quit_at"] = dict(n=n, clock=e.w(CLOCK), last_note_clock=e.w(LOG + 8), gsp=e.w(GSP))
     # the in-play pause menu has no Exit Game: a game is left by the console's reset button; then a new game
+    res["before_reset"] = dirty(e)
     e.lib.retro_reset()
     res["after_reset"] = dict(n=e.w(LOG), mark=e.w(LOG + 0xC))
     G.to_setup(e, out)
     e.setw(0xD050, 0)
     ok = G.into_play(e)
+    res["new_game_start"] = starts(e)
     res["second_game_play"] = ok
     f = 0
     n0 = e.w(LOG)
@@ -512,6 +555,83 @@ def quit_early(rom, out):
             break
     (out / "quit.json").write_text(json.dumps(res, indent=1))
     print(json.dumps(res))
+
+
+def post_shots(rom, out):
+    import lowload
+    from gen_qr_check import Sys94 as S, pads_off
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    lowload.gentle()
+    e = start(rom, out, 0)
+    pads = (e.w(0xC328), e.w(0xC32A))
+    f = 0
+    while f < 3000 or not (S.in_play(e) and e.w(0xB7AA) < 12):
+        if f % 60 == 0:
+            pads_off(e, S)
+        e.run(1)
+        f += 1
+    e.setw(0xC328, pads[0])
+    e.setw(0xC32A, pads[1])
+    base = e.serialize()
+    SH, GA, PUCKC = 2, 11, 0xB7AA
+    rec = lambda k: BASE + SZ * k
+    shots = []
+    for y, x, aim, seed in [(y, x, aim, seed) for y in (160, 190) for x in range(-36, 37, 3)
+                            for aim in ((), ("LEFT",), ("RIGHT",)) for seed in (1, 2, 3)]:
+            if True:
+                e.unserialize(base)                     # (the moment's own clock: more time left reads as a new game)
+                e.setl(SEED, 0x2545F491 * seed & 0xFFFFFFFF)
+                for k in range(12):
+                    e.setb(rec(k) + 0x62, e.b(rec(k) + 0x62) & ~8)
+                e.setb(rec(SH) + 0x62, e.b(rec(SH) + 0x62) | 8)
+                e.setw(0xC320, SH)
+
+                def hold_still(first):
+                    for k in range(12):
+                        if k == SH and not first:
+                            continue
+                        if k == SH:
+                            e.setb(rec(k) + 0x6D, 0)         # Shot Accuracy 0: scattered
+                            e.setw(rec(k), x & 0xFFFF)
+                            e.setw(rec(k) + 0x14, y & 0xFFFF)
+                            e.setw(rec(k) + 0x54, 0)
+                        elif k == GA:
+                            e.setw(rec(k), -110 & 0xFFFF)
+                            e.setw(rec(k) + 0x14, 240)
+                        elif e.b(rec(k) + 0x35) == 0:
+                            continue
+                        else:
+                            e.setw(rec(k), (-100 + 18 * k) & 0xFFFF)
+                            e.setw(rec(k) + 0x14, -230 & 0xFFFF)
+                        for off in (0x28, 0x2A, 0x2C):
+                            e.setw(rec(k) + off, 0)
+                for _ in range(40):
+                    hold_still(True)
+                    e.setw(PUCKC, SH)
+                    e.run(1, hold=list(aim))
+                before = dict(posts=[e.w(0xE906), e.w(0xEC6A)], n=e.w(LOG), shots=e.w(HOME), goals=e.w(HOME + 0xC))
+                for k in range(200):
+                    hold_still(False)
+                    e.run(1, hold=(["C"] if k < 3 else []) + list(aim))
+                n = e.w(LOG)
+                ent = entries(e)[1]
+                after = dict(posts=[e.w(0xE906), e.w(0xEC6A)], n=n, shots=e.w(HOME), goals=e.w(HOME + 0xC))
+                new = [KINDS[ent[i][2] & 3] for i in range(before["n"], min(n, MAXSHOTS))]
+                shots.append(dict(x=x, y=y, aim=aim[0] if aim else "", post=[a - b for a, b in zip(after["posts"], before["posts"])],
+                                  new=new, shots=after["shots"] - before["shots"], goals=after["goals"] - before["goals"]))
+            if len(shots) % 50 == 0:
+                lowload.breathe()
+    (out / "posts.json").write_text(json.dumps(shots))
+    from collections import Counter
+    hit = [s for s in shots if any(s["post"])]
+    print(json.dumps(dict(shots=len(shots), off_a_post=len(hit),
+                          post_team=Counter("home" if s["post"][0] else "vis" for s in hit),
+                          kinds_of_post_shots=Counter(",".join(s["new"]) for s in hit),
+                          game_shots_of_post_shots=Counter(s["shots"] for s in hit),
+                          goals_after_post=sum(s["goals"] for s in hit),
+                          all_new_kinds=Counter(",".join(s["new"]) for s in shots),
+                          map_vs_game=Counter(f"map {sum(k in ('save', 'goal') for k in s['new'])} game {s['shots']}" for s in shots))))
 
 
 def main():
@@ -530,6 +650,8 @@ def main():
         full(a[1], a[2], a[3])
     elif a[0] == "newgame":
         newgame(a[1], a[2])
+    elif a[0] == "posts":
+        post_shots(a[1], a[2])
     elif a[0] == "quit":
         quit_early(a[1], a[2])
 
