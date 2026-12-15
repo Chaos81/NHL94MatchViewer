@@ -13882,3 +13882,16 @@ Script: `gen_shot_map_check.py`.
   Exit Game.
 - **RAM:** $FFED00-$FFEFFF unwritten on CDL_dynasty_03_FINAL, Franchise Mode 2002 and NHL2008 (`gen_ram_use_check`),
   as on nhl94, CDL 12, DPWM3, GDL 4, IDL5 and RGDL before. NOSE4Web's other NHL 94 hacks go up to $FFEC6B (posts).
+- **Second builds** (nhl94_shotmap A5787204, nhl94_shotmap_qr 422F813D, CDL12_shotmap F85BEC75, CDL12_shotmap_qr
+  4DEDA5D5): drawn on the window map, a goalie's touch only clears the pending shot, and StartGame's clr.l pair at
+  $774E is a jsr that also zeroes $FFED00. The QR builds' only other change is the QR code moved 16 bytes, with its two
+  jsr's ($950A, $130F8) moved with it. None of the four has the posts hack: $14724 and $7746 hold the original bytes.
+  - 12 games: shots on goal and goals equal Game Stats in all 12. Every entry is within 2 px of its shooter, apart from
+    goals credited without a shot, which sit on a scoring teammate. Nothing was noted with the clock stopped.
+  - The screen shows the marks, key, teams, counts (they read as Game Stats) and the period. Views wrap both ways,
+    overtime included, and nothing is left from the menu. A full 184-shot log draws every mark. The picture stands
+    about 35 frames after C with a game's shots, 50 with 184. A, B, C and START return to the menu's item, and the
+    next period starts as without the map.
+  - A no-shot game after a full one: the log is 0 at every break and its map empty. A reset after one or three shots,
+    then a new game: the count is 0 when the new game starts. QR builds: QR Code (last) and Shot Map (second to last)
+    both work, and the code shows after the game.
