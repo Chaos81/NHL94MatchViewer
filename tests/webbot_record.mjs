@@ -38,6 +38,35 @@ function connect(wsUrl) {
   };
   return new Promise(ok => ws.addEventListener("open", () => ok({ ws, send, js, errors })));
 }
+// The emulator replay: "Replay in the emulator" on the newest row; frame-exact (no checksum missed) up to EXACT frames
+// (where the test first wrote to the game's memory), then put right at the next state; runs to its end, and the
+// seek buttons load states.
+async function replayCheck(EXACT) {
+  const { js } = page;
+  const has = await js(`!![...document.querySelectorAll('#recgames button')].find(b => b.textContent === 'Replay in the emulator')`);
+  check(has, "the game's row offers the emulator replay");
+  if (!has) return;
+  const meta = JSON.parse(await js(`(async () => { const e = Object.values(recEmu).pop(); const m = JSON.parse(new TextDecoder().decode(await gunzip(e["replay.json.gz"])));
+    return JSON.stringify({ frames: m.frames, keys: m.keys.length, checks: m.checks.length, events: m.events.length, bytes: Object.values(e).reduce((a, b) => a + b.length, 0) }); })()`));
+  console.log(`      the emulator replay: ${meta.frames} frames, ${meta.keys} states, ${meta.checks} checksums, ${meta.events} inputs, ${(meta.bytes / 1048576).toFixed(1)} MB`);
+  await js(`(() => { window.confirm = () => true; [...document.querySelectorAll('#recgames button')].find(b => b.textContent === 'Replay in the emulator').click(); return 1; })()`);
+  const rp = async () => JSON.parse(await js(`JSON.stringify(Object.assign({ s: document.getElementById('status').textContent, on: replay.on, over: !!replay.over }, window.webbotStats.replay || {}))`));
+  let v = await rp();
+  const upTo = Math.min(EXACT, meta.frames), t0 = Date.now();
+  while ((v.c ?? 0) < upTo && !v.over && Date.now() - t0 < (upTo / 55 + 60) * 1000) { await sleep(1000); v = await rp(); }
+  check(v.on && (v.c >= upTo || v.over), `replayed ${v.c} frames of ${meta.frames} in ${((Date.now() - t0) / 1000).toFixed(0)} s (real)`);
+  check(v.slips === 0 || v.slipAt > EXACT, `frame-exact up to frame ${upTo === meta.frames ? "the end" : upTo}: every checksum equal (slips ${v.slips}${v.slips ? ", the first at frame " + v.slipAt : ""})`);
+  if (EXACT < meta.frames) {        // the rest: the test's writes slip it; each slip put right at the next state; to the end
+    const loads0 = v.loads;
+    await js(`document.getElementById('rp_fwd').click()`);
+    await sleep(3000); v = await rp();
+    check(v.loads > loads0, `"On" loads the next state (${v.loads - loads0})`);
+    for (let i = 0; i < 600 && !v.over; i++) { await sleep(1000); v = await rp(); }
+    check(v.over && /Replay over/.test(v.s), `ran to its end: "${v.s}"`);
+  } else check(v.over || v.c >= meta.frames - 1, `ran to its end: "${v.s}"`);
+  await js(`document.getElementById('rp_stop').click()`);
+  await sleep(4000);
+}
 const pages = async () => (await (await fetch(`http://127.0.0.1:${DEBUG}/json`)).json()).filter(t => t.type === "page");
 let page, fail = 0;
 const check = (ok, text) => { console.log((ok ? "ok    " : "FAIL  ") + text); if (!ok) fail++; };
@@ -94,11 +123,14 @@ try {
     const title = await js(`(async () => { const a = [...document.querySelectorAll('#recgames a')].find(a => a.textContent === 'Watch'); const t = await (await fetch(a.href)).text();
       return (t.match(/<title>([^<]*)/) || [])[1] + (t.includes("window.NHL94_PACKED") ? " (the game packed in)" : " (NO GAME IN IT)"); })()`);
     check(/packed in/.test(String(title)), "the game file: " + JSON.stringify(title));
+    // no emulator replay on the SNES (index.html erecStart: the browser's Snes9x doesn't repeat itself from a state)
+    check(!(await js(`[...document.querySelectorAll('#recgames button')].some(b => b.textContent === 'Replay in the emulator')`)), "no emulator replay offered (the SNES)");
     check(page.errors.length === 0, "no script error on the page" + (page.errors.length ? ": " + page.errors[0].slice(0, 300) : ""));
     console.log(fail ? `FAIL (${fail})` : "PASS");
     process.exitCode = fail ? 1 : 0;
     throw null;
   }
+  const firstPoke = await js("EJS_emulator.gameManager.getFrameNum() - erec.f0");   // the replay is exact up to here
   // to the final horn: each period's clock to 2 s, START through the breaks (a tie goes to overtime: its clock too)
   let over = false;
   for (let i = 0; i < 400 && !over; i++) {
@@ -150,6 +182,7 @@ try {
     await send("Page.bringToFront");
     await sleep(1000);
   }
+  await replayCheck(firstPoke);
   // the recording's zip played back through "Play a recording" (Reset game first: the START presses may have begun a rematch)
   console.log("      reset:", JSON.stringify(await js(`(() => { window.confirm = () => true; document.getElementById('resetgame').click(); return document.getElementById('status').textContent; })()`)));
   await sleep(6000);                              // (a rematch that began as Reset was clicked ends at the menus, 3 s on)
@@ -159,6 +192,7 @@ try {
     const inp = document.getElementById('recfile'); inp.files = dt.files; inp.dispatchEvent(new Event('change')); return 1; })()`);
   for (let i = 0; i < 400 && (r = await rec()).games < 2 && !r.error; i++) await sleep(500);
   check(r.games === 2 && !r.error, `the recording's zip played back: "${r.note}"${r.error ? " " + r.error : ""}`);
+  check(await js(`document.querySelectorAll('#recgames div')[0].textContent.includes('Replay in the emulator')`), "the opened zip offers the emulator replay");
   check(page.errors.length === 0, "no script error on the page" + (page.errors.length ? ": " + page.errors[0].slice(0, 300) : ""));
   console.log(fail ? `FAIL (${fail})` : "PASS");
   process.exitCode = fail ? 1 : 0;

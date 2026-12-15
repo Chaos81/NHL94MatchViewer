@@ -2862,3 +2862,21 @@ bullet below).
   from rink_gens.png / rink_snes.png (as a JPEG through OffscreenCanvas, else the PNG), and the browser test is run
   against a clean copy of the tracked files (git checkout-index), as the site serves them. Not done: a recording under way is lost if the tab is closed (the page asks first); a rematch begun
   while the last game converts starts its recording when the conversion ends.
+  The emulator replay (2026-12-14, the user: people expect a file that plays back in the emulator looking just like the
+  game; Genesis only): while a game is recorded the page keeps a save state (getState, gzip) every 1,200 frames (20 s
+  real), every simulateInput call on every controller with the core's frame count (indexes 24+ are EmulatorJS's
+  hotkeys, left out), the inputs held at each state, and an FNV-1a checksum of the 64 KB of work RAM every 60 frames; at
+  the end replay.json.gz and k000.state.gz ... go into the recording's zip under `<name>/emu/` (about 0.3 MB for a short
+  game). Probed in headless Edge: each requestAnimationFrame callback runs 0 or 1 core frames, never 2; an input sent
+  when F frames have run takes effect in frame F + 1; a loaded state shows in memory a few callbacks later with no frame
+  run in between, and getFrameNum isn't reset. So the replay loads a state, waits until the memory's checksum equals the
+  state's, counts frames from there, puts the held inputs back and sends each logged input just before its frame;
+  nobody's input reaches the game meanwhile (the bot and the keys are held off); at each checksum it compares, and if
+  anything slipped it loads the next state when its frame comes. A bar: Pause, Slow, back / on a state, a slider over
+  the states, End replay (a reset to the title). The recorder is told (`hold`) that what the replay shows isn't a game
+  being played. Test: webbot_record.mjs records a game, replays it: every checksum equal up to the test's first write to
+  memory (it shortens the clock), then 67-82 slips put right at the next states and on to the end; the zip opened again
+  offers the replay. The SNES isn't captured: the browser's Snes9x doesn't give the same frames twice from one state (a
+  state saved straight after loading is the one loaded byte for byte, yet three runs from it on the title screen with
+  nothing pressed part after 32-46 frames; in play every checksum missed, on a 1 MB and an SA-1 ROM alike; the
+  differences start in the direct page and the stack). The Genesis core repeats exactly (120 of 120 frames, three runs).

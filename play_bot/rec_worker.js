@@ -6,6 +6,7 @@
 //        {type: "meta", meta}                     the bot's side and name, the sliders (kept in capture.json)
 //        {type: "frame", t, ram}                  one frame's work RAM (an ArrayBuffer, transferred)
 //        {type: "stop"}                           end the recording under way (Reset game, the box unticked)
+//        {type: "hold"}                           a replay in the emulator: wait for the menus or a new game
 //        {type: "playback", data}                 a recording's zip to convert with the loaded ROM
 //   out: {type: "ready"} {type: "fail", error} and webrec.py's events ({event: ...}); "converted" carries the game
 //        page (html) and the recording (zip) as ArrayBuffers
@@ -72,11 +73,18 @@ function send(text) {
   postMessage(out, move);
   return e;
 }
-function finish(e) {                             // a recording ended: say so first, then convert (it takes a while)
+// a recording ended and is kept: no more frames are taken until the page sends its emulator replay files ("convert"),
+// which go into the recording's folder (emu/), then the conversion (it takes a while)
+function finish(e) {
   if (!e || e.event !== "ended" || !e.keep) return;
   busy = true;
   postMessage({ type: "event", event: "converting", name: e.name });
-  setTimeout(() => { try { send(rec.convert()); } catch (x) { postMessage({ type: "event", event: "error", error: String(x) }); } busy = false; postMessage({ type: "event", event: "idle" }); }, 0);
+}
+function convert(emu) {
+  const dir = rec.emu_folder();
+  if (dir) for (const [name, data] of Object.entries(emu || {})) py.FS.writeFile(dir + "/" + name, new Uint8Array(data));
+  try { send(rec.convert()); } catch (x) { postMessage({ type: "event", event: "error", error: String(x) }); }
+  busy = false; postMessage({ type: "event", event: "idle" });
 }
 onmessage = async ev => {
   const m = ev.data;
@@ -87,10 +95,21 @@ onmessage = async ev => {
     else if (m.type === "meta") rec.set_meta(JSON.stringify(m.meta));
     else if (m.type === "frame") { if (!busy) finish(send(rec.frame(m.t, new Uint8Array(m.ram)))); }
     else if (m.type === "stop") finish(send(rec.end("stopped")));
+    else if (m.type === "convert") convert(m.emu);
+    else if (m.type === "hold") rec.hold();
     else if (m.type === "playback") {
       busy = true;
       postMessage({ type: "event", event: "converting", name: "the recording" });
-      send(rec.play_back(new Uint8Array(m.data)));
+      const o = JSON.parse(rec.open_recording(new Uint8Array(m.data)));
+      if (o.event !== "opened") postMessage({ type: "event", ...o });
+      else {
+        if (o.emu.length) {                      // the emulator replay first: it is ready at once
+          const files = {}, move = [];
+          for (const p of o.emu) { const b = py.FS.readFile(p); files[p.split("/").pop()] = b; move.push(b.buffer); }
+          postMessage({ type: "event", event: "emu", name: o.name, files }, move);
+        }
+        send(rec.convert_opened(o.name));
+      }
       busy = false; postMessage({ type: "event", event: "idle" });
     }
   } catch (e) {

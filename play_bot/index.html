@@ -55,7 +55,10 @@
                   border: 1px solid #2a313a; border-radius: 8px; }
   #recgames b { margin-right: 6px; }
   #recgames a.btn { color: #e6e8eb; background: #26303b; border: 1px solid #3a4654; border-radius: 6px; padding: 5px 11px; text-decoration: none; }
-  #recgames a.btn:hover { background: #2f3b48; }
+  #recgames a.btn:hover, #recgames button:hover { background: #2f3b48; }
+  #replaybar { display: none; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 8px 0; padding: 8px 12px; background: #1a1f25;
+               border: 1px solid #4a90d9; border-radius: 8px; font-variant-numeric: tabular-nums; }
+  #replaybar input[type=range] { flex: 1 1 200px; }
 </style>
 </head>
 <body>
@@ -95,6 +98,16 @@
   </div>
   <div id="recgames"></div>
   <div id="status">Choose your ROM to start.</div>
+  <div id="replaybar">
+    <b>Replay</b>
+    <button id="rp_play" title="Pause or go on">Pause</button>
+    <button id="rp_slow" title="Half speed">Slow</button>
+    <button id="rp_back" title="Back about 50 game seconds">&laquo; Back</button>
+    <button id="rp_fwd" title="On about 50 game seconds">On &raquo;</button>
+    <input type="range" id="rp_seek" min="0" max="0" value="0" title="Jump to a moment of the game">
+    <span id="rp_where" class="muted"></span>
+    <button id="rp_stop" title="End the replay: the game goes back to the title screen">End replay</button>
+  </div>
   <div id="gamewrap"><div id="game"></div></div>
   <div id="statsbox"><h2>Game stats <span id="stnote" class="muted" style="font-weight:normal;font-size:13px">(live: the game's own counts, with attempts and possession counted by this page; hover a row for what it counts)</span></h2>
     <table><thead><tr><th></th><th id="sthome">Home</th><th id="staway">Away</th></tr></thead><tbody id="stbody"></tbody></table></div>
@@ -118,7 +131,9 @@
         minute after the final horn, offers <b>Watch</b> (the whole game in the Match Viewer: the replay on the rink, team and
         player stats, shot maps, expected goals, clips of every goal), <b>Save game file</b> (that viewer and the game in one
         .html file: it opens in any browser and can be sent to anyone) and <b>Save recording</b> (the raw recording, a .zip:
-        what to send for an analysis of how you play). <b>Play a recording…</b> opens a saved recording or game file again. A
+        what to send for an analysis of how you play). On the Genesis it also offers <b>Replay in the emulator</b>: the game
+        again in this page's emulator, frame for frame as you saw it (pause, slow, back and on by 20 s; the recording's .zip
+        keeps it, so it can be watched again later with the same ROM). <b>Play a recording…</b> opens a saved recording or game file again. A
         game left before the final horn is kept if it had 45 seconds of play (Reset game, or back to the menus, ends it).
         Nothing is uploaded; the files exist only in this tab until you save them. Keep the tab in front while you play.</li>
   </ol>
@@ -568,6 +583,7 @@ let system = GEN;
 // it; SNES: banks $7E-$7F with an SA-1 build's moved ranges laid back, as tools/systems/snes.py reads them). The
 // worker decides what is play, and after the game hands back the one-file game page (the viewer with the game in it)
 // and the recording as a zip. Nothing is sent anywhere. Started only once the box is ticked or a recording is opened.
+let recEmu = {};                                   // a game's emulator replay files, by its name: from this page's capture or a zip
 let romData = null, recW = null, recReady = null, recBusy = false, recLive = false, recMeta = "", recMetaAge = 0, recIdle = 0;
 const recStats = stats.rec = { state: "off", games: 0, sent: 0, last: null, error: null };
 const recSay = t => { $("recnote").textContent = t; };
@@ -592,12 +608,18 @@ function recStart() {
 }
 function recEvent(m) {
   const vs = t => t ? t[0] + " vs " + t[1] : "";
-  if (m.event === "recording") { recLive = true; recStats.state = "recording"; recSay("Recording " + vs(m.teams) + "."); }
+  if (m.event === "recording") { recLive = true; recStats.state = "recording"; recSay("Recording " + vs(m.teams) + "."); erecStart(m.name); }
   else if (m.event === "status") recSay(`Recording ${vs(m.teams)}: ${m.clock}.`);
   else if (m.event === "ended") {
     recLive = false; recStats.state = "ready";
-    if (!m.keep) recSay(`Not kept: only ${m.seconds} s of play.`);
+    erecStop();
+    if (erec.done) erec.done.name = m.name;          // (the helper renames a recording whose teams changed after it began)
+    if (!m.keep) { recSay(`Not kept: only ${m.seconds} s of play.`); erec.done = null; }
+    else erecFinish().then(files => {           // the emulator replay goes into the recording's zip, then the conversion
+      recW.postMessage({ type: "convert", emu: files }, Object.values(files).map(b => b.buffer));
+    });
   }
+  else if (m.event === "emu") { recEmu[m.name] = m.files; }
   else if (m.event === "converting") { recBusy = true; recStats.state = "converting"; recSay(`Making the replay of ${m.name} (about half a minute; the game goes on as usual)…`); }
   else if (m.event === "idle") { recBusy = false; if (recStats.state === "converting") recStats.state = "ready"; }
   else if (m.event === "converted" || m.event === "error") {
@@ -622,13 +644,20 @@ function recAdd(m) {
     link("Save game file", page, `${safe}_${m.name}.html`, "The viewer and this game in one file: it opens in any browser and can be sent to anyone");
     recStats.pageBytes = m.page.byteLength;
   }
+  const emu = recEmu[m.name];
+  if (emu) {
+    const b = document.createElement("button");
+    b.textContent = "Replay in the emulator"; b.title = "The game again in this page's emulator, exactly as it was played (needs this ROM)";
+    b.onclick = () => { b.blur(); replayOpen(emu, m.title || m.name); };
+    row.appendChild(b);
+  }
   if (m.zip) { link("Save recording", new Blob([m.zip], { type: "application/zip" }), m.name + ".zip", "The raw recording (the helper's format): for an analysis, or to open here again with Play a recording"); recStats.zipBytes = m.zip.byteLength; }
   $("recgames").prepend(row);
   recStats.games++; recStats.last = m.title || m.name;
 }
 // one frame of the game's memory to the recorder (not while it converts: the frames would pile up in its queue)
 function recFrame(team, version) {
-  if (!recW || recStats.state === "loading" || recStats.state === "failed" || recBusy || !$("rec_on").checked) return;
+  if (replay.on || !recW || recStats.state === "loading" || recStats.state === "failed" || recBusy || !$("rec_on").checked) return;
   if (++recMetaAge >= 60 || !recMeta) {             // the bot's side and name, the sliders: kept with the recording
     recMetaAge = 0;
     const meta = { skill: Object.fromEntries(["cb_on", ...SKILLS].map(k => [k, k === "cb_on" ? +$("sk_cb_on").checked : +$("sk_" + k).value / 100])) };
@@ -660,6 +689,7 @@ $("recfile").addEventListener("change", async e => {
   if (/\.html?$/i.test(f.name)) { window.open(URL.createObjectURL(f), "_blank", "noopener"); return; }   // a game file plays as it is
   if (!romData) { recSay("Choose the ROM this game was played on first (above), then open the recording."); return; }
   if (recLive || recBusy) { recSay("A game is being recorded or converted: open the recording after it."); return; }
+  if (replay.on) replayOff(true);
   try {
     await recStart();
     const data = await f.arrayBuffer();
@@ -667,6 +697,203 @@ $("recfile").addEventListener("change", async e => {
   } catch (x) {}
 });
 window.addEventListener("beforeunload", e => { if (recLive || recBusy) { e.preventDefault(); e.returnValue = ""; } });   // a recording under way would be lost
+
+// ---------- the emulator replay (2026-12-14, the user: a replay that looks just like the game) ----------
+// While a game is recorded the page keeps what it takes to play it again in this emulator: a save state at the start
+// and every KEY_EVERY frames, every input on every controller (EmulatorJS sends the keyboard, the gamepad and the bot
+// all through gameManager.simulateInput) with the core's frame count, and a checksum of the game's memory every 60
+// frames. The core gives the same frames from the same state and inputs (as RetroArch's netplay relies on). An input
+// sent while F frames have run takes effect in frame F + 1: the replay sends it again just before that frame. A loaded
+// state takes effect a few callbacks later with no frame run between (probed 2026-12-14): the replay waits for the
+// memory to equal the state's checksum and counts frames from there. At each later state it checks the memory and,
+// if anything has slipped, loads that state, so a slip can't spoil the rest. Files (in the recording's zip, emu/):
+// replay.json.gz and k000.state.gz ...
+const KEY_EVERY = 1200, CHECK_EVERY = 60, INPUTS = 24;   // 1200 frames: 20 s (real), 50 game seconds
+const gz = async u8 => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+const gunzip = async u8 => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+function ramHash() {                                // the game's work RAM (the Genesis's 64 KB): FNV-1a
+  const h = heap(); let x = 2166136261;
+  for (let i = ram, e = ram + 0x10000; i < e; i++) x = Math.imul(x ^ h[i], 16777619);
+  return x >>> 0;
+}
+const inHeld = new Map();                           // every input's present value (player * 64 + index), as sent
+const erec = { on: false, f0: 0, ev: [], keys: [], checks: [], name: null, last: -1, done: null };
+const replay = { on: false, inject: false };
+let gmInput = null;
+function wrapInput() {
+  const gm = EJS_emulator.gameManager;
+  if (gmInput) return;
+  gmInput = gm.simulateInput.bind(gm);
+  gm.simulateInput = (p, i, v) => {
+    if (i >= INPUTS) return gmInput(p, i, v);       // EmulatorJS's own hotkeys (save slots, fast forward): not the game's
+    if (replay.on && !replay.inject) return;        // nobody plays during a replay
+    if (erec.on) erec.ev.push([gm.getFrameNum() - erec.f0, p, i, v]);
+    if (v) inHeld.set(p * 64 + i, v); else inHeld.delete(p * 64 + i);
+    gmInput(p, i, v);
+  };
+}
+function keyframe(f) {
+  const gm = EJS_emulator.gameManager;
+  const state = gm.getState();
+  erec.keys.push({ f, ei: erec.ev.length, held: [...inHeld].map(([k, v]) => [k >> 6, k & 63, v]), hash: ramHash(), state: gz(state) });
+}
+// The SNES isn't captured: the browser's Snes9x doesn't give the same frames twice from one state (probed 2026-12-14:
+// a state saved straight after loading is byte for byte the one loaded, yet three runs from it, on the title screen
+// with nothing pressed, part after 32-46 frames; the Genesis core repeats exactly). Its games keep the viewer playback.
+function erecStart(name) {
+  if (!gmInput || ram === null || system === SNES) return;
+  try {
+    Object.assign(erec, { on: true, f0: EJS_emulator.gameManager.getFrameNum(), ev: [], keys: [], checks: [], name, last: 0, done: null });
+    keyframe(0);
+  } catch (e) { erec.on = false; console.error("emulator replay: no state", e); }
+}
+function erecStop() {
+  if (!erec.on) return;
+  erec.on = false;
+  erec.done = { name: erec.name, frames: EJS_emulator.gameManager.getFrameNum() - erec.f0 };
+}
+async function erecFinish() {
+  const d = erec.done;
+  if (!d || !erec.keys.length) return {};
+  const files = {};
+  const keys = [];
+  for (const [n, k] of erec.keys.entries()) {
+    const file = "k" + String(n).padStart(3, "0") + ".state.gz";
+    files[file] = await k.state;
+    keys.push({ f: k.f, ei: k.ei, held: k.held, hash: k.hash, file });
+  }
+  const meta = { v: 1, system: system === SNES ? "snes" : "genesis", core: system.core, emulatorjs: EJS_DATA, frames: d.frames,
+                 keyEvery: KEY_EVERY, keys, checks: erec.checks, events: erec.ev };
+  files["replay.json.gz"] = await gz(new TextEncoder().encode(JSON.stringify(meta)));
+  recEmu[d.name] = Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.slice()]));   // (the originals go to the worker)
+  erec.keys = []; erec.ev = []; erec.done = null;
+  return files;
+}
+// after each callback: while capturing, a checksum every CHECK_EVERY frames and a state every KEY_EVERY
+function erecAfter() {
+  if (!erec.on) return;
+  const f = EJS_emulator.gameManager.getFrameNum() - erec.f0;
+  if (f === erec.last) return;
+  erec.last = f;
+  if (f % CHECK_EVERY === 0) erec.checks.push([f, ramHash()]);
+  if (f % KEY_EVERY === 0) keyframe(f);
+}
+
+// the replay
+async function replayOpen(files, title) {
+  if (!gmInput || ram === null) { say("Start the game (choose the ROM) first, then the replay.", true); return; }
+  if (recLive && !confirm("Replaying stops the game being recorded now (it is kept if it had 45 s of play). Replay?")) return;
+  if (!recLive && sawPlay && !replay.on && !confirm("Replay this game? The game in progress will be lost.")) return;
+  let meta;
+  try { meta = JSON.parse(new TextDecoder().decode(await gunzip(files["replay.json.gz"]))); }
+  catch (e) { say("This replay can't be read: " + e.message, true); return; }
+  if (meta.system !== (system === SNES ? "snes" : "genesis")) { say(`This replay is from the ${meta.system === "snes" ? "SNES" : "Genesis"} game: load that ROM first.`, true); return; }
+  erecStop(); recStop();
+  if (recW) recW.postMessage({ type: "hold" });   // what the replay shows isn't a game being played
+  press([]);
+  Object.assign(replay, { on: true, meta, files, title, ev: meta.events, i: 0, base: null, wait: null, slips: 0, loads: 0, over: false, checks: new Map(meta.checks) });
+  if (EJS_emulator.paused) EJS_emulator.togglePlaying();
+  $("replaybar").style.display = "flex";
+  $("statsbox").style.display = "none"; statsShown = false;
+  $("rp_seek").max = meta.keys.length - 1;
+  replayKey(0);
+  focusGame();
+}
+async function replayKey(n) {
+  const k = replay.meta.keys[Math.max(0, Math.min(n, replay.meta.keys.length - 1))];
+  replay.wait = null;
+  const state = await gunzip(replay.files[k.file]);
+  replay.loads++;
+  EJS_emulator.gameManager.loadState(state);
+  replay.wait = { k, at: performance.now() };
+  $("rp_seek").value = replay.meta.keys.indexOf(k);
+}
+function inject(p, i, v) { replay.inject = true; try { EJS_emulator.gameManager.simulateInput(p, i, v); } finally { replay.inject = false; } }
+// before each callback: the inputs due before the next frame
+function emuBefore() {
+  if (!replay.on || !Mod) return;
+  const gm = EJS_emulator.gameManager;
+  if (replay.wait) {
+    const w = replay.wait;
+    if (ramHash() !== w.k.hash) {
+      if (performance.now() - w.at > 3000) replayKey(replay.meta.keys.indexOf(w.k));   // never took: again
+      return;
+    }
+    replay.wait = null;
+    replay.base = gm.getFrameNum() - w.k.f;
+    for (const key of [...inHeld.keys()]) inject(key >> 6, key & 63, 0);
+    for (const [p, i, v] of w.k.held) inject(p, i, v);
+    replay.i = w.k.ei;
+    replay.lastC = -1;
+  }
+  if (replay.base === null || replay.over) return;
+  const c = gm.getFrameNum() - replay.base, ev = replay.ev;
+  while (replay.i < ev.length && ev[replay.i][0] <= c) { const [, p, i, v] = ev[replay.i++]; inject(p, i, v); }
+}
+// after each callback: the checksum where there is one; at a state, back into step if anything slipped; the end
+function emuAfter() {
+  erecAfter();
+  if (!replay.on || replay.wait || replay.base === null || replay.over) return;
+  const gm = EJS_emulator.gameManager, c = gm.getFrameNum() - replay.base;
+  if (c === replay.lastC) return;
+  replay.lastC = c;
+  const want = replay.checks.get(c);
+  if (want !== undefined && ramHash() !== want) {
+    replay.slips++; replay.slipAt = c;
+    const next = replay.meta.keys.findIndex(k => k.f > c);
+    if (next >= 0) replay.resync = next;              // loaded when its frame comes (or now, if close)
+  }
+  if (replay.resync !== undefined && replay.resync !== null && replay.meta.keys[replay.resync].f <= c) {
+    const n = replay.resync; replay.resync = null; replayKey(n); return;
+  }
+  if (c % 30 === 0) replayWhere(c);
+  if (c >= replay.meta.frames) {
+    replay.over = true;
+    for (const key of [...inHeld.keys()]) inject(key >> 6, key & 63, 0);
+    if (!EJS_emulator.paused) EJS_emulator.togglePlaying();
+    replayWhere(c);
+    say(`Replay over: ${replay.title}. (${replay.slips ? replay.slips + " slips put right" : "frame-exact throughout"})`);
+  }
+  stats.replay = { c, frames: replay.meta.frames, slips: replay.slips, loads: replay.loads, slipAt: replay.slipAt ?? null };
+}
+function replayWhere(c) {
+  const p = system === SNES ? rw(0x1630) : rw(0xC466), cl = system === SNES ? rw(0x1632) : rw(0xC468);
+  const per = p >= 3 ? "OT" : ["1st", "2nd", "3rd"][p] || "";
+  $("rp_where").textContent = `${per} ${Math.floor(cl / 60)}:${String(cl % 60).padStart(2, "0")} · ${Math.round(100 * c / replay.meta.frames)}%`;
+  $("rp_seek").value = Math.min(replay.meta.keys.length - 1, Math.floor(c / replay.meta.keyEvery));
+  if (!replay.over) say(`Replaying ${replay.title}` + (replay.slips ? ` (${replay.slips} slips put right)` : "") + ".");
+}
+function replayOff(quiet) {
+  if (!replay.on) return;
+  for (const key of [...inHeld.keys()]) inject(key >> 6, key & 63, 0);
+  replay.on = false;
+  if (recW) recW.postMessage({ type: "hold" });
+  if (EJS_emulator.paused) EJS_emulator.togglePlaying();   // (the replay stops itself at its end)
+  $("rp_play").textContent = "Pause";
+  $("replaybar").style.display = "none";
+  if (EJS_emulator.isSlowMotion) { EJS_emulator.isSlowMotion = false; EJS_emulator.gameManager.toggleSlowMotion(0); $("rp_slow").textContent = "Slow"; }
+  if (!quiet) say("Replay ended.");
+}
+$("rp_play").onclick = () => {
+  if (replay.over) { replay.over = false; replayKey(0); $("rp_play").textContent = "Pause"; if (EJS_emulator.paused) EJS_emulator.togglePlaying(); return; }
+  EJS_emulator.togglePlaying(); $("rp_play").textContent = EJS_emulator.paused ? "Play" : "Pause"; $("rp_play").blur();
+};
+$("rp_slow").onclick = () => {
+  const on = !EJS_emulator.isSlowMotion;
+  EJS_emulator.gameManager.setSlowMotionRatio(2); EJS_emulator.gameManager.toggleSlowMotion(on ? 1 : 0); EJS_emulator.isSlowMotion = on;
+  $("rp_slow").textContent = on ? "Normal speed" : "Slow"; $("rp_slow").blur();
+};
+const replayNow = () => replay.base === null ? 0 : EJS_emulator.gameManager.getFrameNum() - replay.base;
+$("rp_back").onclick = () => { replay.over = false; replayKey(Math.floor(replayNow() / replay.meta.keyEvery) - 1); if (EJS_emulator.paused) EJS_emulator.togglePlaying(); $("rp_back").blur(); };
+$("rp_fwd").onclick = () => { replayKey(Math.floor(replayNow() / replay.meta.keyEvery) + 1); $("rp_fwd").blur(); };
+$("rp_seek").addEventListener("change", () => { replay.over = false; replayKey(+$("rp_seek").value); if (EJS_emulator.paused) EJS_emulator.togglePlaying(); $("rp_seek").blur(); focusGame(); });
+$("rp_stop").onclick = () => {
+  replayOff();
+  lastFrame = null; lastPeriod = null; sawPlay = false;
+  EJS_emulator.gameManager.restart();
+  setTimeout(() => { const r = system.findRam(); if (r !== null) { ram = r; stats.ram = r; } }, 1000);
+  say("Replay ended: back to the title screen.");
+};
 
 // ---------- the loop ----------
 const held = new Set();
@@ -681,7 +908,7 @@ function press(buttons) {
 
 let lastFrame = null, lastShown = 0, waiting = "", sawPlay = false, lastPeriod = null, statsLive = false, botErrRun = 0;
 function tick() {
-  if (!pyStep || ram === null) return;
+  if (!pyStep || ram === null || replay.on) return;
   // let go of everything as soon as play stops, whether or not the frame counter moves: it stands still in the
   // intermission screens and the pause menu, and a d-pad press held over from play scrolled the menu (the user, 2026-12-09)
   if (held.size && !system.inPlay()) press([]);
@@ -747,6 +974,7 @@ function tick() {
 
 async function onGameStart() {
   Mod = EJS_emulator.gameManager.Module;
+  wrapInput();
   for (const id of ["controls", "resetkeys", "resetgame", "fullscreen"]) $(id).disabled = false;
   say("Finding the game in the emulator's memory…");
   for (let tries = 0; ram === null && tries < 60; tries++) {
@@ -811,7 +1039,12 @@ function start(name, buf) {
   // the core runs a frame in each animation-frame callback (Emscripten's main loop): the bot decides right after it,
   // so its buttons are in for the next frame (the timer below only catches what this misses)
   const raf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = cb => raf(t => { cb(t); try { tick(); } catch (e) {} });
+  window.requestAnimationFrame = cb => raf(t => {
+    try { emuBefore(); } catch (e) { console.error("replay", e); }
+    cb(t);
+    try { emuAfter(); } catch (e) { console.error("replay", e); }
+    try { tick(); } catch (e) {}
+  });
   window.EJS_player = "#game";
   window.EJS_core = system.core;
   window.EJS_pathtodata = EJS_DATA;
@@ -858,9 +1091,11 @@ document.addEventListener("fullscreenchange", cursorWake);
 $("resetgame").onclick = () => {
   if (!EJS_emulator?.gameManager) return;
   // ask whenever a game has been played since the last reset (paused or between periods too)
-  if (ram !== null && sawPlay && !confirm("Reset the game? The game in progress will be lost.")) return;
+  if (ram !== null && sawPlay && !replay.on && !confirm("Reset the game? The game in progress will be lost.")) return;
   press([]);
+  erecStop();
   recStop();
+  replayOff();
   system.reset();
   lastFrame = null; lastPeriod = null; sawPlay = false;
   statsShown = false; $("statsbox").style.display = "none"; cntReset();

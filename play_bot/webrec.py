@@ -162,6 +162,12 @@ def end(why):
                        "score": list(rec.view.score), "seconds": round(rec.live_ms / 1000)})
 
 
+def hold():
+    """The page is replaying a game in the emulator: what the emulator shows next isn't a game being played. The next
+    recording waits for the menus or a new game's start, as after a final horn."""
+    state["after_final"] = True
+
+
 def run_converter(folder, name):
     try:
         export_match.main([str(folder), "--rom", str(state["rom"]), "--name", name, "--no-cache"])
@@ -172,13 +178,26 @@ def run_converter(folder, name):
 
 
 def zipped(folder):
-    """The recording as one file: the helper's folder (captures/<name>/...), stored (its parts are gzipped already)."""
+    """The recording as one file: the helper's folder (captures/<name>/...), stored (its parts are gzipped already),
+    with the page's emulator replay in emu/ (save states, inputs, checksums: index.html's "the emulator replay")."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
         for f in sorted(folder.iterdir()):
             if f.name in ("capture.json", "fast.bin.gz", "full.bin.gz", "shootout.json"):
                 z.write(f, f"{folder.name}/{f.name}")
+        if (folder / "emu").is_dir():
+            for f in sorted((folder / "emu").iterdir()):
+                z.write(f, f"{folder.name}/emu/{f.name}")
     return buf.getvalue()
+
+
+def emu_folder():
+    """Where the page's emulator replay files for the recording that just ended go (the worker writes them)."""
+    rec = state["done"]
+    if rec is None:
+        return ""
+    (rec.folder / "emu").mkdir(exist_ok=True)
+    return str(rec.folder / "emu")
 
 
 def hand_over(folder, name, page, extra):
@@ -187,7 +206,7 @@ def hand_over(folder, name, page, extra):
     zip_path.write_bytes(zipped(folder))
     match = json.loads(share_game.load_js_object(HOME / "matches" / f"{name}.js"))
     score = match.get("score") or []
-    out = {"event": "converted", "name": name, "page": str(page), "zip": str(zip_path),
+    out = {"event": "converted", "name": name, "page": str(page), "zip": str(zip_path), "emu": (folder / "emu").is_dir(),
            "title": f"{match.get('team1', 'Home')} {score[-2] if len(score) > 1 else ''}-{score[-1] if score else ''} {match.get('team2', 'Away')}",
            "clear": [str(folder), str(HOME / "matches" / f"{name}.js")]}
     out.update(extra)
@@ -213,33 +232,62 @@ def convert():
                            "zip": str(zip_path), "clear": [str(rec.folder)]})
 
 
-def play_back(data):
-    """A recording's zip (this page's, or a helper's capture folder zipped) converted with the ROM that is loaded.
-    The ROM must be the one the game was played on (capture.json's fingerprint)."""
+def same_rom(info):
+    """Whether the loaded ROM is the one a recording's capture.json names: None, or why not."""
+    system = info.get("system") or "genesis"
+    if state["emu"] is None or state["emu"].system != system:
+        return f"this is a {'SNES' if system == 'snes' else 'Genesis'} recording: load that game's ROM first"
+    want, have = info.get("rom_crc32"), state["fp"]
+    same = want is None or (want == have if system == "snes" else want[0] == have[0] and (state["rom"].stat().st_size <= 0x100000 or want[1] == have[1]))
+    return None if same else "this game was recorded on another ROM than the one loaded (Change ROM, then try again)"
+
+
+def open_recording(data):
+    """A recording's zip (this page's, or a helper's capture folder zipped), checked against the loaded ROM and laid
+    out as captures/<name>/. Returns {"event": "opened", name, emu: [paths of its emulator replay files]} or an error."""
     data = bytes(data.to_py()) if hasattr(data, "to_py") else bytes(data)
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-        names = [n for n in z.namelist() if n.rsplit("/", 1)[-1] in ("capture.json", "fast.bin.gz", "full.bin.gz", "shootout.json", "fast.bin", "full.bin")]
+        keep = ("capture.json", "fast.bin.gz", "full.bin.gz", "shootout.json", "fast.bin", "full.bin")
+        names = [n for n in z.namelist() if n.rsplit("/", 1)[-1] in keep and "/emu/" not in n]
         layout = next((n for n in names if n.endswith("capture.json")), None)
         if not layout or not any(n.rsplit("/", 1)[-1].startswith("fast.bin") for n in names):
             return json.dumps({"event": "error", "error": "this zip is not a recording (no capture.json and fast.bin.gz in it)"})
-        info = json.loads(z.read(layout))
-        system = info.get("system") or "genesis"
-        if state["emu"] is None or state["emu"].system != system:
-            return json.dumps({"event": "error", "error": f"this is a {'SNES' if system == 'snes' else 'Genesis'} recording: load that game's ROM first"})
-        want, have = info.get("rom_crc32"), state["fp"]
-        same = want is None or (want == have if system == "snes" else want[0] == have[0] and (state["rom"].stat().st_size <= 0x100000 or want[1] == have[1]))
-        if not same:
-            return json.dumps({"event": "error", "error": "this game was recorded on another ROM than the one loaded (Change ROM, then try again)"})
+        why = same_rom(json.loads(z.read(layout)))
+        if why:
+            return json.dumps({"event": "error", "error": why})
         name = "".join(c if c.isalnum() or c in "-_" else "_" for c in (layout.rsplit("/", 2)[-2] if "/" in layout else "recording"))[:60] or "recording"
         folder = HOME / "captures" / name
-        folder.mkdir(parents=True, exist_ok=True)
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
+        (folder / "emu").mkdir(parents=True, exist_ok=True)
         for n in names:
             (folder / n.rsplit("/", 1)[-1]).write_bytes(z.read(n))
+        emu = []
+        for n in z.namelist():
+            if "/emu/" in n and not n.endswith("/"):
+                p = folder / "emu" / n.rsplit("/", 1)[-1]
+                p.write_bytes(z.read(n))
+                emu.append(str(p))
+        return json.dumps({"event": "opened", "name": name, "emu": emu})
+    except Exception as e:  # noqa: BLE001
+        return json.dumps({"event": "error", "error": f"{type(e).__name__}: {e}"})
+
+
+def convert_opened(name):
+    """The opened recording converted for the Match Viewer."""
+    try:
+        folder = HOME / "captures" / name
         page = run_converter(folder, name)
         return hand_over(folder, name, page, {"played_back": True})
     except Exception as e:  # noqa: BLE001
-        return json.dumps({"event": "error", "error": f"{type(e).__name__}: {e}"})
+        return json.dumps({"event": "error", "error": f"{type(e).__name__}: {e}", "name": name})
+
+
+def play_back(data):
+    """open_recording, then convert_opened (the Node test's one call)."""
+    o = json.loads(open_recording(data))
+    return convert_opened(o["name"]) if o["event"] == "opened" else json.dumps(o)
 
 
 def clear(paths):

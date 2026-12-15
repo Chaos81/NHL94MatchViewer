@@ -13766,3 +13766,30 @@ nhl94_posts_all_rows_qr.bin (66570A12, 18, with the QR code), nhl94_six_facts.bi
   Python). START on page 1 of a three-page report: the next period at once. Pause-menu items opened during a report
   (a one-page one) and after it: Game Stats, Player Stats, Scoring and Penalty Summary all as usual. Not looked at:
   the menu during pages 2 and 3, the highlights after the ticker.
+
+## NOSE4Web's QR code in the game-over menu and after the stars, Genesis and SNES (2026-12-14)
+
+Builds: Genesis nhl94_qr_menu 80900F6D, nhl94_qr_after 40B349FD, nhl94_qr_after_all_hacks 890579C4, cdl12_qr_after
+A3805675; SNES nhl94snes_qr_menu 83CE600E, nhl94snes_qr_after 5FD0FEB4, nhl94snes_2026_qr_after EDB0EC60,
+nhl94_2026_sa1_qr_after AEF60703. Scripts `gen_qr_menu_check.py`, `snes_qr_menu_check.py` (computer games from power-on,
+5-minute periods; runs in `%USERPROFILE%\NHL94_scoring_map\runs\qr_menu_2026-12-14` and `qr_menu_snes_2026-12-14`).
+
+- Genesis: QR Code the 12th and last item in the regular and playoff menus on all four; the code matches RAM in every
+  section (10/10, CDL 11/11, all hacks 14/14); A / B / C / START back to the menu on QR Code with the rink and palette
+  as before; Game Stats, Player Stats, Scoring Summary pixel for pixel as without the code. After the game: stars, the
+  code (it stays untouched), a button, the menu with the report. A tied season game's shootout came first, the code only
+  at its end; Shootout mode ended with none. C on Player Stats still gives the code; none at intermissions or during
+  another game's highlight there (no end-of-game highlight came in 60,000 frames). Only the pad sfpj names dismisses it
+  (pad 1 in a computer game; pad 2 when pad 2 paused and pressed START at the breaks); the pause / menu loop rewrites
+  sfpj with any pad's press. The report's five shortened lines whole with 13-letter names and two-digit numbers on both
+  sides (`lines`: four names lengthened in a scratch copy, the stats set a second before period 1 ends).
+- CDL Season 12 (the original ROM and the 12-11 build too, so not the QR change): "ADDRESS ERROR 0018BD04 / 001DE05F"
+  under the Stars of the Game box after a 0-0 overtime (every period's clock set to 2 s); reported to NOSE4Web.
+- SNES: QR Code the 16th and last item of the game-over list on all four; the code 7/7 sections; A / B / X / Y / START
+  back to the menu on QR Code (L doesn't leave the code); Game Stats and Player Stats as before; X on Player Stats still
+  gives the code. Not in the pause in play (17 items to Exit Game on retail, 16 on the SA-1 build). After the game (the
+  three after builds): Game Over, Stars of the Game, black, the code (stays untouched, controller 2's A does nothing,
+  controller 1's A leaves), the menu (on retail with the report). The computer on both sides with no controller on a
+  team (a 2-2 tie after overtime): the code waits for controller 1. None of the four has season shootouts, so a
+  shootout game's menu couldn't be played.
+

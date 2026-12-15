@@ -120,6 +120,16 @@ was played on loaded) or a game file. A game you leave before the end (Reset gam
 had 45 seconds of play. Nothing is uploaded: the recording and the replay are made in your browser and exist only in
 that tab until you save them. Keep the tab in front while you play: a browser stops a page's game in a background tab.
 
+**Can I watch a game again in the emulator itself, just as I played it?**
+On the Genesis, yes (since 2026-12-14): a recorded game's row also offers **Replay in the emulator**. The page keeps a
+save state every 20 s (real) of the game and every button press on both controllers, and plays them back in the
+page's own emulator, so the replay is the game exactly as it was on the screen, sound and all. A bar under the game
+pauses it, slows it, and jumps back or on by 20 s; **End replay** goes back to the title screen. The recording's
+.zip keeps the replay, so **Play a recording…** offers it again later, with the same ROM loaded. The page checks the
+replay against the game as it goes (a checksum of the game's memory every second) and, if anything ever slipped,
+puts it right at the next save state. The SNES game has no emulator replay yet: the browser's SNES emulator doesn't
+play the same frames twice from one save state, so its replays would drift from the game. SNES games keep **Watch**.
+
 ## How the bot decides
 
 **Is it AI or machine learning?**
