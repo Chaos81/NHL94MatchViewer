@@ -14012,3 +14012,30 @@ frame, the Shot Map opened from each pause list, a full log, resets and new game
   shots 0-0 as Game Stats; Game Stats' goals give the winners 1 (the shootout's), the map 0. The shootout's own menu
   (list 3: Start Shootout, Shootout Setup, Team Roster, Automatic Goalie, Player Cards, Exit Shootout) has no Shot Map;
   the game-over list has it, and comes back right.
+
+## NOSE4Web's faceoff dots and long names, Genesis (2026-12-15)
+
+Builds nhl94_dots_names (F72F5928), nhl94_dots_names_faceoff_hybrid (7BDE7C8B), CDL12_dots_names (29260AD8) and
+CDL12_dots_names_long (99CF4214; four long names each on Boston and Buffalo): Stop4Pen's .xspot / .yspot and limitfo's
+.nux / .nuy put faceoffs at x +-72, end y +-208, neutral y +-72 (were 70, 206, 65); UpdatePA's side-on penalty line and
+the goal box's scorer and assists shorten long names. `analysis/scoring_map/gen_dots_names_check.py`.
+- The paint: the dots are painted at x +-72 (span 144), neutral y +-72 (span 143), end y +-208 (span 416). The puck
+  alone at each new spot sits centred on the painted dot, all eight; at retail's old spots it sits off it, most at the
+  bottom neutral dots (about 7 units).
+- Spots: faceoff_fix_test's trials (every stoppage code, 48 places, four skaters, four states). Each build agrees with
+  the game's rule with the new numbers exactly as often as retail with the old (5,335 of 8,372; the rest the carried
+  puck's unit or two off where it was put, as on retail); the faceoff / hybrid build agrees with the faceoff fix's rule
+  in 8,372 of 8,372, every spot a dot. Played to the drop, the puck is dropped on the spot.
+- Games: four computer games on each build and retail (60, 54, 56, 73, 72 faceoffs): every faceoff won by someone; off
+  the dots only where the original rule keeps the puck's place (retail 4 of 60 off its dots), none on the faceoff build.
+- Long names (forced penalties and goals on the renamed slots): the side-on board's line, which alternates with the
+  penalty's name, reads "9 A. Nugent-Hopkins", "10 Featherstonehaugh", "27 M. Ekman-Larsson", "30 A. Vanbiesbrouck",
+  "33 Featherstonehaugh", centred inside the frame, nothing left behind; the goal box "9 Nugent-Ho. (1)",
+  "10 Featherst. (1)", "27 Ekman-Lar. (1)", a goalie scorer "30 Vanbiesbrouck" (no count, as before), short names as
+  before ("15 Gagner (1)").
+- The other builds against their originals from one shared state: the penalty lines and goal-box text identical.
+  (A state made on the original can't be loaded into the long-names build: the RAM's roster pointers point into the
+  moved rosters, an address error at $12D18; the long build was checked from its own power-on.)
+- Time: the game loop's lag frames (OldVcount $B040) are the originals' on every penalty case and on the goals but one
+  (one more lag frame after Buffalo's goal on the plain CDL build); on the long build, goals by long and by short names
+  lag alike (39-43 frames in the same scene). No hang in any case or game.
