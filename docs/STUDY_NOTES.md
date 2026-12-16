@@ -14039,3 +14039,35 @@ the goal box's scorer and assists shorten long names. `analysis/scoring_map/gen_
 - Time: the game loop's lag frames (OldVcount $B040) are the originals' on every penalty case and on the goals but one
   (one more lag frame after Buffalo's goal on the plain CDL build); on the long build, goals by long and by short names
   lag alike (39-43 frames in the same scene). No hang in any case or game.
+
+## NOSE4Web's matchup-screen and face-off fade fixes, Genesis (2026-12-15)
+
+Two NHL 94 visual fixes (NOSE4Web's code; the flaws found by Abdul Ahmad): the scouting report's matchup pictures drawn
+in wrong colours or half-loaded as the pages turn, and the face-off's fade-in showing old play, an empty rink or loading
+tiles. Builds: nhl94_matchup_fade (both), nhl94_matchup, nhl94_fade, CDL12_matchup_fade, against retail and CDL Season
+12. `analysis/scoring_map/gen_matchup_fade_check.py` (matchup / cycle / leave / base / fade / compare).
+
+- The matchup screen, every frame of both picture boxes through every page and back (on its own timer, and turned by A
+  and C every 12 and 30 frames): retail draws 12 frames in wrong colours or half-loaded (Gretzky in the Kings logo's
+  colours, Muller red / blue, the Canadiens logo grey as the pages go round), CDL 12 the same kind; A and C by hand
+  12-19 on the left box. The builds: 0-4 half-drawn frames in the right colours (the map written past the vblank: 3
+  in the timed run, 4 by hand), and a blank box for 1 frame a change (4 on the right box at logos -> players and on the
+  round again). Each page 1-5 frames later. The same pictures in the same order, the settled pages below Ron Barr's box
+  (ratings, names, marks) identical, START into the game at 11 moments around the page changes: the game starts each
+  time.
+- **The first fade-in is lost on the matchup builds** (nhl94_matchup, nhl94_matchup_fade, CDL12_matchup_fade; not
+  nhl94_fade): black to full brightness in a frame where retail fades in over about 20. The new code (jsr from
+  DrawMatchupBitmap to $FFAC6) takes "interrupts already off" (SR level 7) as the first draw, but the first draw runs
+  with interrupts on; palcount ($FFBD26) is then -1 (the last screen's fade done; the screen's own fade-in sets $64 at
+  about frame 58, then 24 down), so the code's "no fade running" copies the whole palette to CRAM before the fade-in,
+  which then has nothing to fade.
+- Ron Barr's "crowd record is 255 dB" on the builds came only from loading retail's title state into them (save RAM
+  apart); from each ROM's own power-on all say 80 dB.
+- The face-off, from a live state through each stoppage (out of play, goalie hold, whistle, icing, offside, penalty
+  with and without the line-change box, goal, period start), every frame from the face-off's blackout to the drop,
+  each shown frame against the face-off just after its fade (a dimmed copy colour for colour, 3% leeway for the moving
+  players): retail shows 2-19 frames of something else (12 after most whistles, 19 at a period start with the camera
+  sliding 37 shown frames), CDL 12 3-9. Every build: 0, the camera still while shown. The fade starts 7 frames later
+  (8 with the line-change box), the drop on the same frame or 1 sooner, the clock's first tick the same time after it,
+  the same song picked (SongNum $D6C8) within a frame; no hangs in 40 stoppages. Not played: a face-off after an
+  instant replay or another game's highlight.
