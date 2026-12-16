@@ -513,6 +513,172 @@ def reset_test(rom, out):
     print(json.dumps(res))
 
 
+PUCKX, PUCKY, PUCKVX, PUCKVY, PUCKZ, PUCKVZ, PUCKC, SHOTPLAYER = 0x0D71, 0x0DD3, 0x0EDF, 0x0EFF, 0x0DF9, 0x0E01, 0x0AD9, 0x0D29
+POSN = 0x0F43
+TOUCH = False      # force --touch: lastplayer set to the saving goalie as the puck goes in (the other team's touch)
+
+
+def goal_watch(e, L, frames, hook=None):
+    """Frames run until a goal (and 120 more): the log's new entries and kind changes, the shots and goals, the puck's
+    last frames before the goal."""
+    n0, ent0 = L.entries()
+    g0, s0 = [e.w(GOALS), e.w(GOALS + 2)], team_shots(e)
+    trail, at = [], None
+    for f in range(frames):
+        if hook:
+            hook(e, f)
+        e.run(1)
+        trail = (trail + [(s16(e.w(PUCKX)), s16(e.w(PUCKY)), s16(e.w(PUCKVX)), s16(e.w(PUCKVY)), e.w(PUCKZ), s16(e.w(PUCKVZ)))])[-8:]
+        if at is None and [e.w(GOALS), e.w(GOALS + 2)] != g0:
+            at = f
+            goal_trail = list(trail)
+        if at is not None and f - at >= 120:
+            break
+    n, ent = L.entries()
+    return dict(goal_at=at, trail=goal_trail if at is not None else None, new=[(i, ent[i]) for i in range(n0, n)],
+                changed=[(i, ent0[i], ent[i]) for i in range(min(n0, n)) if ent0[i] != ent[i]],
+                goals=[[e.w(GOALS), e.w(GOALS + 2)][t] - g0[t] for t in (0, 1)], shots=[team_shots(e)[t] - s0[t] for t in (0, 1)])
+
+
+def place_of(e, o, ent):
+    X, Y = s16(e.w(XPOS + 2 * o)), s16(e.w(YPOS + 2 * o))
+    ex, ey = expected(X, Y, e.w(SIDE + 2 * o), o >= 6)
+    return max(abs(ex - ent[0]), abs(ey - ent[1]))
+
+
+def force(rom, out):
+    """Forced paths: a tip (shotplayer set to a teammate while a shot that scores is in the air) from the goal states
+    play saved (missgoal_*.state, 2-8 s before each goal); a goal within 3 s of a save (the puck put on a real goal's
+    last frames, mirrored to the saving goalie's net, a few frames after the save); every case played alike without the
+    change first."""
+    out = Path(out)
+    res = dict(tips=[], quick=[])
+    states = sorted(out.glob("missgoal_*.state"))
+    trail = None
+    for st in states:
+        e = load(rom, st)
+        L = Log(e)
+        base = e.serialize()
+        plain = goal_watch(e, L, 900)
+        if plain["goal_at"] is None:
+            continue
+        trail = trail or plain["trail"]
+        if not any(k & 3 == 3 and not k & 0x20 for _, (_, _, k) in plain["changed"] + [((0, (0, 0, x[1][2]))) for x in plain["new"]]):
+            # (goal not from the pending shot: kept for the trail only)
+            pass
+        e.unserialize(base)
+        info = {}
+
+        def tip(e, f):
+            if "done" in info:
+                return
+            if e.w(SFLAGS) & 0x1000:
+                info.setdefault("since", f)
+                if f - info["since"] >= 2:
+                    sh = e.w(SHOTPLAYER) // 2
+                    team = range(6) if sh < 6 else range(6, 12)
+                    px, py = s16(e.w(PUCKX)), s16(e.w(PUCKY))
+                    mates = [o for o in team if o != sh and e.w(POSN + 2 * o) & 0xFF != 0]
+                    o = min(mates, key=lambda o: abs(s16(e.w(XPOS + 2 * o)) - px) + abs(s16(e.w(YPOS + 2 * o)) - py))
+                    e.setw(SHOTPLAYER, 2 * o)
+                    info.update(done=True, shooter=sh, tipper=o, f=f)
+        forced = goal_watch(e, L, 900, tip)
+        if "done" not in info or forced["goal_at"] is None or info["f"] > forced["goal_at"]:
+            res["tips"].append(dict(state=st.name, forced=False))
+            continue
+        goal_new = [(i, x) for i, x in forced["new"] if x[2] & 3 == 3]
+        r = dict(state=st.name, shooter=info["shooter"], tipper=info["tipper"], plain=dict(new=plain["new"], changed=plain["changed"],
+                 shots=plain["shots"], goals=plain["goals"]), forced=dict(new=forced["new"], changed=forced["changed"],
+                 shots=forced["shots"], goals=forced["goals"]))
+        if goal_new:
+            r["tipper_off_px"] = place_of(e, info["tipper"], goal_new[-1][1])
+        res["tips"].append(r)
+    # a goal within 3 s of a save: from each period's states, play until a save is noted, then the puck into that net
+    for st in sorted(out.glob("p*_shot.state")) + sorted(out.glob("p*_mid.state")):
+        if trail is None:
+            break
+        e = load(rom, st)
+        L = Log(e)
+        for f in range(6000):
+            n, ent = L.entries()
+            pend = L.w(2)
+            e.run(1)
+            n2, ent2 = L.entries()
+            if pend < MAXSHOTS and n2 > pend and ent2[pend][2] & 3 == 1 and not e.w(CLOCKSTOP):
+                break
+        else:
+            continue
+        saved_i, k = pend, ent2[pend][2]
+        e.run(12)
+        if e.w(CLOCKSTOP) or L.w(0) != n2:
+            res["quick"].append(dict(state=st.name, skipped="the whistle or another note came first"))
+            continue
+        team = range(6) if k & 4 else range(6, 12)    # the team that saved: home if visitors shot
+        gl = next(o for o in team if e.w(POSN + 2 * o) & 0xFF == 0)
+        sign = 1 if s16(e.w(YPOS + 2 * gl)) > 0 else -1
+        t = trail[-4]
+        m = 1 if (t[1] > 0) == (sign > 0) else -1
+        before = dict(lastplayer=e.w(SCORER), entry=ent2[saved_i], goalie=gl)
+        if TOUCH:
+            e.setw(SCORER, gl)                       # the saving goalie the last to touch it (the other team)
+        e.setw(PUCKC, 0xFFFF)
+        e.setw(PUCKX, (m * t[0]) & 0xFFFF)
+        e.setw(PUCKY, (m * t[1]) & 0xFFFF)
+        e.setw(PUCKVX, (m * t[2]) & 0xFFFF)
+        e.setw(PUCKVY, (m * t[3]) & 0xFFFF)
+        e.setw(PUCKZ, t[4])
+        e.setw(PUCKVZ, t[5] & 0xFFFF)
+        q = goal_watch(e, L, 240)
+        n3, ent3 = L.entries()
+        res["quick"].append(dict(state=st.name, saved_entry=saved_i, before=before, goal_at=q["goal_at"], goals=q["goals"],
+                                 shots=q["shots"], new=q["new"], changed=q["changed"], lastplayer_at_goal=e.w(SCORER)))
+    (out / "force.json").write_text(json.dumps(res))
+    print(json.dumps(res))
+
+
+def shootout(rom, out, state="p3_mid"):
+    """A 2-2 tie with 3 s left in period 3 (regular season), the pads as from the menus: the log before, through and after
+    any shootout (shootoutmode $1D81), the map opened after it."""
+    import snes_qr_check as Q
+    out = Path(out)
+    log = json.loads((out / "log.json").read_text())
+    e = load(rom, out / f"{state}.state")
+    L = Log(e)
+    for a, v in log["pads"].items():
+        e.setw(int(a), v)
+    e.setw(0x34BC, 0)
+    e.setw(GSP, 2)
+    e.setw(CLOCK, 3)
+    for x in (GOALS, GOALS + 2) + tuple(0x177E + 2 * i for i in range(8)):
+        e.setw(x, 0)
+    for x in (GOALS, GOALS + 2, 0x177E, 0x1780):
+        e.setw(x, 2)
+    n0, ent0 = L.entries()
+    res = dict(state=state, before=n0, events=[])
+    so_seen, prev = False, None
+    for f in range(60 * 60 * 30):
+        e.run(1)
+        so = e.w(SHOOTOUT) & 0xFF
+        so_seen |= bool(so)
+        n, ent = L.entries()
+        cur = (so, n, e.w(GSP))
+        if cur != prev:
+            res["events"].append(dict(f=f, shootout=so, n=n, gsp=e.w(GSP), goals=[e.w(GOALS), e.w(GOALS + 2)]))
+            prev = cur
+        if f % 300 == 0 and so:
+            Q.image(e).save(out / f"so_{f:06d}.png")
+        if e.w(GSP) >= 4 and f % 30 == 0 and (e.w(SFLAGS) & 1 or so_seen):
+            break
+        if e.w(GSP) >= 4 and not so and f % 240 == 0:
+            Q.press(e, "START", 20)
+    n, ent = L.entries()
+    res.update(shootout_seen=so_seen, after=n, same_entries=ent[:n0] == ent0, game_goals=[e.w(GOALS), e.w(GOALS + 2)])
+    (out / "shootout.state").write_bytes(e.serialize())
+    Q.image(e).save(out / "after_shootout.png")
+    (out / "shootout.json").write_text(json.dumps(res))
+    print(json.dumps(res))
+
+
 def main():
     a = sys.argv[1:]
     if a[0] == "play":
@@ -523,6 +689,12 @@ def main():
         menu(a[1], a[2], a[3], int(a[4]) if len(a) > 4 else 0)
     elif a[0] == "full":
         full(a[1], a[2], a[3])
+    elif a[0] == "force":
+        global TOUCH
+        TOUCH = "--touch" in a
+        force(a[1], a[2])
+    elif a[0] == "shootout":
+        shootout(a[1], a[2], a[3] if len(a) > 3 else "p3_mid")
     elif a[0] == "reset":
         reset_test(a[1], a[2])
     else:

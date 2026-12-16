@@ -13992,3 +13992,17 @@ frame, the Shot Map opened from each pause list, a full log, resets and new game
   whistle went (the shot first, a miss).
 - New game and reset: after Exit Game from the game-over list and a new game, and after a console reset, the log is 0 at the
   new game's first frames of play, and the first note comes as usual.
+
+- Second builds (2026-12-15, shotmap2: code at $A0:DEB1 / $B8:DEB1; ChoosePauseMenu's clamp adc #5 made adc #4). Six
+  computer games, one per build and a 0-0 tie: counts and goals agree with Game Stats, every place within 2 px. The
+  goal off the home goalie, replayed from the first build's state on the new one, is now noted: kind $27 (a visitors'
+  goal with bit 5) at the credited scorer (tmtouch's player number among the visitors), 0 px at the goal frame, Game
+  Stats' shots unchanged. Forced paths (`force`, `--touch`): shotplayer set to a teammate while a scoring shot was in
+  the air (10 goals on three builds) gave a goal at the tipper with the shot left a miss, shots as without the change;
+  the puck put into the saving goalie's net 14 frames after a save, the goalie the last touch (15 goals): the save
+  became the goal (no new note, no bit 5), shots unchanged. The pause list comes back with Shot Map on its line,
+  highlighted, the box as before, on lists 0, 5 and the game-over list (and the QR builds); a time-out taken from
+  list 5 gives a good list 0. Only with the time-outs set to 0 by hand while the map was up (not reachable in play
+  that we could find) does the return garble the screen: list 0 has 17 lines and the cursor stays on line 17; the
+  game's own items keep their index inside the shorter list. No shootout came up: a 2-2 tie with 3 s left in period 3
+  went to overtime on the 2026, SA-1 and league builds, and a 0-0 overtime ended the game on the SA-1 2026-12 build.
