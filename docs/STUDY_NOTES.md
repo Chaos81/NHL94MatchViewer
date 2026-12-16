@@ -13947,3 +13947,48 @@ W18_shotmap_qr (A6AAF258), W18p_shotmap_qr (4603D3B0); `gen95_shot_map_check.py`
   (views 0-2; with it 0-3). After each period's first shot its view appears with that period's marks; overtime's
   with its first shot. Leaving and the screen as before; resumed play differs from a plain pause only by the
   pause's length, as before. `menu` now records the log at the moment the pause takes hold.
+
+## NOSE4Web's shot map on the SNES (2026-12-15)
+
+Five 2 MB builds: NHL94_shotmap (retail, code at $A0:DF02), NHL94_shotmap_qr (the same with the game-over QR Code),
+nhl94snes_2026_shotmap (a 2 MB LoROM build whose code is at $B8:DF02, not $A0), nhl94snes_SA1_2026-12_shotmap and
+SA1_60fps_league_shotmap (SA-1, $B8:DF02; the league build also carries the QR Code). `analysis/scoring_map/snes_shot_map_check.py`:
+11 computer games from power-on (5-minute periods, penalties on; three forced 0-0 into overtime; the four on the two
+retail builds are one game, since play from power-on is the same), the log watched every
+frame, the Shot Map opened from each pause list, a full log, resets and new games. Work in
+%USERPROFILE%\NHL94_scoring_map\shot_map_snes_2026-12-15.
+
+- Free RAM. In a computer game on each unchanged base, $7E:EA00-$ECFB is never written (LoROM) and BW-RAM $40:5D00-$5FFB is never
+  written (SA-1). $7F:2780-$37FF is `statspage`, the stats screens' page buffer: Other Scores and Player Cards fill it too, and
+  each page rebuilds it. Against Other Scores and Player Cards opened the same way, the map screen adds video memory
+  maps $0000-$07FF and tiles $2000-$2BCF only (the other areas that change, $1010-$167F, $4A08-$535D and $6000-$63DF,
+  change with the game's own screens too). It writes no work RAM the game's own screens leave alone, except a few bytes
+  that games write anyway.
+- Places: every entry made while the game was watched is within 2 map pixels of the shooter (or, for a goal with no
+  shot, of the scorer) by the rule (flip = $14C3 zero, again for a visitor; x = 3 Y / 8 + 128, y = 7 X / 16 + 96). The
+  team and period bits are right on every entry. The entry routine can run over a frame's end: the count is
+  raised a frame before the entry is written.
+- Screen: draws in 118-144 frames (a full log of 184: 140-154; 23 of each kind a team, every mark drawn). Views go
+  All periods, then each period up to the last with a note (Overtime once overtime has one). Left and Right step and wrap
+  both ways. The SHOTS column is saves plus goals less the goals with bit 5, and agrees with Game Stats.
+- Pause lists: in play with the clock running, between periods, and at a stoppage with no time-out left, list 0 has 17
+  lines (Shot Map 16). At a stoppage with a time-out left, list 5 has 18 lines (Shot Map 17). At game over, list 1 has 16 lines
+  (Shot Map 15), or 17 on the QR builds: Shot Map 15, then QR Code 16, which still decodes. On the QR builds the in-play lists
+  have no QR line.
+- Leaving: B, Y, A, X and START all go back to the list with the cursor on Shot Map (164-207 frames). Play then goes on
+  identically, frame for frame, to the same wait without the map: between periods, at stoppages and at game over. Mid-period
+  it differs, but so it does after Other Scores (the START that resumes lands at another moment). Problem:
+  the in-play lists (0 and 5) come back drawn with the window on lines 11-15, the original list's last five, so the
+  Shot Map line is under the box: not drawn, though the cursor is on it (A opens the map again, Up shows Exit Game
+  highlighted). The game redraws every return that way (back from Other Scores the window is also on 11-15); only the new
+  last line falls outside it. The game-over list comes back right.
+- Counts: saves plus goals agree with Game Stats' shots for both teams in all 11 games (less goals with bit 5). Goals
+  agree except one: a visitors' goal whose last touch ($0CF3) was the home goalie, with no shot pending and the
+  visitors' last note 2:08 of game time earlier, was not noted. Goal's no-shot path adds a note only when the last touch
+  is the scoring team's, and otherwise only turns that team's last note into a goal within 4 s. A goal off the
+  conceding side is left off the map though the game counts it.
+  Goals with no counted shot (bit 5) were drawn at the scorer, 0 px off (2 games).
+- Nothing was noted in highlights or shootouts (no shootout came up). One note in 11 games was made in the frame the
+  whistle went (the shot first, a miss).
+- New game and reset: after Exit Game from the game-over list and a new game, and after a console reset, the log is 0 at the
+  new game's first frames of play, and the first note comes as usual.
