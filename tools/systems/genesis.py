@@ -184,9 +184,9 @@ class Emulator(process.Attached):
         return path, fp
 
 
-def attach():
+def attach(name="retroarch.exe"):
     """The running emulator with a Genesis game loaded, or None."""
-    return Emulator.attach()
+    return Emulator.attach(name)
 
 
 # ------------------------------------------------------------------------------------------- what the helper reads

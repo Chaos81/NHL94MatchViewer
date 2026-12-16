@@ -1,0 +1,350 @@
+"""The scripted bot (bot.py) as a RetroArch netplay host (2026-12-16, the user: play the bot online, from a cheap cloud
+instance launched by a Discord command; first step a local test on this PC).
+
+The bot's own RetroArch copy (a separate program file, retroarch_bot.exe, so the helper never takes it for the
+person's) hosts netplay with the game loaded; its retroarch.cfg comes from `config` below. What it must have, found in
+the first local test (2026-12-16, the user on their own RetroArch as the client):
+- sound on, muted, and vsync off. With no sound driver nothing paced it (null video with "Sync to Exact Content
+  Framerate" ran 57 frames a second, unevenly), and with vsync on it could not catch up after a hiccup: either way the
+  host fell behind and the client ran 6-7 frames ahead of it, at the limit, so every input change of the bot's became a
+  7-8 frame rewind on the person's screen (18 a second: skaters jumping, a whistle shown and taken back) and the client
+  stalled waiting for it. Paced by its muted sound, the two copies ran level and the client's rewinds were 2 frames deep,
+  ordinary netplay, unseen. A cloud machine needs a sound device for this (a null sink is enough);
+- not announced and not relayed (netplay_public_announce, netplay_use_mitm_server, netplay_nat_traversal off), on a port
+  of its own: on 55435, the netplay default, a router's forward for the person's own hosting let a stranger's lobby
+  spectator in;
+- every keyboard key unbound: a key press reaching it (its window, or none) reset the game;
+- the video window minimised (its windowed size small).
+
+This script:
+- reads the game's memory from that process, as the helper reads RetroArch (tools/systems/genesis.py, by process
+  name), and steps bot.py once per game frame, as bot_live.py does;
+- presses the bot's buttons through RetroArch's Network RetroPad (network_remote_enable, user 1 at
+  network_remote_base_port): 20-byte UDP messages (port, device, index, id as int32, state as uint16), Genesis Plus
+  GX's defaults Y = A, B = B, A = C;
+- follows netplay from the host's log (log_to_file): which port the bot holds and when the person steps on or off;
+- moves ports with the command port's NETPLAY_GAME_WATCH (RetroArch's "i": play / spectate).
+
+The port rule (the user's design; on the Genesis the port decides the team): the bot hosts as player 1 and never stays
+a spectator. When the person steps off with "i", the bot moves to the port the person left: from player 1 it steps off
+and waits until the person has taken player 1, then rejoins (player 2); from player 2 it steps off and rejoins at once
+(player 1, the lowest free port), before the person comes back (player 2).
+
+python bot_net.py RETROARCH_FOLDER [version]   (the folder holding retroarch_bot.exe, retroarch.cfg and logs/)
+python bot_net.py config SOURCE_CFG OUT_CFG [NETPLAY_PORT]   (the bot's retroarch.cfg made from a RetroArch 1.17 one)
+python bot_net.py rewinds EXE [EXE ...] [seconds]   (netplay rewinds in running Genesis copies, by their frame counter
+    $B03E stepping back, how deep, and how many frames apart the copies run: memory read only)"""
+import re
+import os
+import socket
+import struct
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+from systems import genesis as GEN  # noqa: E402
+
+import bot_live as BL  # noqa: E402
+from bot import Bot  # noqa: E402
+
+EXE = "retroarch_bot.exe"
+DEBUG = os.environ.get("NHL94_NET_DEBUG") == "1"
+RETROPAD = {"B": 0, "Y": 1, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGHT": 7, "A": 8, "X": 9}
+GENESIS = {"A": "Y", "B": "B", "C": "A", "UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT", "START": "START"}
+CONTTEAM = {1: 0xC328, 2: 0xC32A}                       # cont1team / cont2team: 1 Home, 2 Away
+
+
+def cfg_value(cfg, key, default=None):
+    m = re.search(rf'^{key}\s*=\s*"([^"]*)"', cfg, re.M)
+    return m.group(1) if m else default
+
+
+class NetPad:
+    """RetroArch's Network RetroPad for the host's user 1. RetroArch takes one UDP message a frame from it, and a message
+    sets one button (2026-12-16: a message for every button every frame queued up, 52 s of presses played out late), so
+    each frame at most one message goes: the most needed change first (the shot and pass buttons, then the d-pad), the
+    rest on the frames after."""
+
+    ORDER = ("C", "B", "A", "UP", "DOWN", "LEFT", "RIGHT", "START")
+
+    def __init__(self, port):
+        self.sock, self.addr = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), ("127.0.0.1", port)
+        self.sent = {b: False for b in self.ORDER}     # what RetroArch has been told
+        self.want = set()
+
+    def _send(self, b, on):
+        self.sock.sendto(struct.pack("<iiiiH2x", 0, 1, 0, RETROPAD[GENESIS[b]], 1 if on else 0), self.addr)
+        self.sent[b] = on
+
+    MIN_HOLD = int(os.environ.get("NHL94_NET_HOLD", "1"))   # frames a button stays as it was set
+
+    def hold(self, buttons):
+        # netplay predicts the other side's input as unchanged, and corrects it when the real one arrives: each change
+        # is a correction the person sees as a jump. The bot changed its input 31 times a second (B on and off every
+        # frame), a person 6 (2026-12-16), so every button keeps its state at least MIN_HOLD frames.
+        self.frame = getattr(self, "frame", 0) + 1
+        if not hasattr(self, "since"):
+            self.since = {}
+        want = {b for b in buttons if b in self.sent}
+        new = set()
+        for b in self.sent:
+            on = b in self.want
+            if (b in want) != on and self.frame - self.since.get(b, -99) >= self.MIN_HOLD:
+                on = not on
+                self.since[b] = self.frame
+            if on:
+                new.add(b)
+        self.want = new
+        for b in self.ORDER:
+            if self.sent[b] != (b in self.want):
+                self._send(b, b in self.want)
+                return
+
+    def release(self):
+        self.hold([])
+
+
+class Command:
+    def __init__(self, port):
+        self.sock, self.addr = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), ("127.0.0.1", port)
+
+    def send(self, text):
+        self.sock.sendto(text.encode(), self.addr)
+
+
+class NetLog:
+    """The host's log, read as it grows: netplay's own lines about who plays where."""
+
+    def __init__(self, path):
+        self.path, self.pos = path, path.stat().st_size if path.exists() else 0
+
+    def new_lines(self):
+        if not self.path.exists():
+            return []
+        with open(self.path, "rb") as fh:
+            fh.seek(self.pos)
+            data = fh.read()
+        self.pos += len(data)
+        return [l for l in data.decode("utf-8", "replace").splitlines() if "[Netplay]" in l or "netplay" in l.lower()]
+
+
+class Ports:
+    """Who holds which port, from the log; the swap the port rule asks for."""
+
+    def __init__(self, cmd):
+        self.cmd, self.mine, self.person, self.waiting = cmd, 1, None, None
+
+    def watch(self):
+        self.cmd.send("NETPLAY_GAME_WATCH")
+
+    def feed(self, line):
+        low = line.lower()
+        m = re.search(r"you have joined as player (\d+)", low)
+        if m:
+            self.mine = int(m.group(1))
+            return f"the bot holds player {self.mine}"
+        if re.search(r"you (have left|are now spectating|have become a spectator|are spectating)", low) or \
+                ("you" in low and "spectat" in low):
+            self.mine = None
+            return "the bot is off its port"
+        m = re.search(r"has joined as player (\d+)", low)
+        if m:
+            self.person = int(m.group(1))
+            if self.waiting == "person back" and self.mine is None:
+                self.waiting = None
+                self.watch()                    # the person has the port they wanted: the bot takes the free one
+                return f"the person took player {self.person}; the bot rejoins"
+            return f"the person holds player {self.person}"
+        if ("spectat" in low or "has left" in low) and "you" not in low:
+            left, self.person = self.person, None
+            if self.mine == 1:
+                self.waiting = "person back"
+                self.watch()                    # off player 1, for the person to take it
+                return "the person stepped off: the bot leaves player 1 for them"
+            if self.mine == 2:
+                self.watch()                    # off player 2 and straight back on: player 1, the lowest free port
+                time.sleep(0.2)
+                self.watch()
+                return "the person stepped off player 1: the bot moves to player 1"
+            return f"the person stepped off (was player {left})"
+        return None
+
+
+def run(folder, version):
+    folder = Path(folder)
+    cfg = (folder / "retroarch.cfg").read_text(encoding="utf-8")
+    pad = NetPad(int(cfg_value(cfg, "network_remote_base_port", "55400")))
+    cmd = Command(int(cfg_value(cfg, "network_cmd_port", "55355")))
+    log = NetLog(folder / "logs" / "retroarch.log")
+    ports = Ports(cmd)
+    # started while netplay runs: which port the bot holds, from the log so far (no moves made for old lines)
+    lp = folder / "logs" / "retroarch.log"
+    if lp.exists():
+        for line in lp.read_text(encoding="utf-8", errors="replace").splitlines():
+            low = line.lower()
+            m = re.search(r"you have joined as player (\d+)", low)
+            if m:
+                ports.mine = int(m.group(1))
+            elif "you have left the game" in low:
+                ports.mine = None
+            m = re.search(r"has joined as player (\d+)", low)
+            if m and "you" not in low.split("has joined")[0]:
+                ports.person = int(m.group(1))
+        print(f"from the log so far: the bot holds player {ports.mine}, the person player {ports.person}", flush=True)
+    emu = None
+    while emu is None:
+        emu = GEN.attach(EXE)
+        if emu is None:
+            print(f"waiting for {EXE} with a Genesis game loaded ...", flush=True)
+            time.sleep(3)
+    live = BL.Live(emu)
+    print(f"attached to {EXE} (pid {emu.pid}); bot version {version}. Ctrl+C stops.", flush=True)
+    BL.log_session("start", f"net {version}")
+    bot, team, last_frame, waiting = None, None, None, None
+    try:
+        while True:
+            for line in log.new_lines():
+                said = ports.feed(line)
+                print(("  " + said + "   <- " if said else "  log: ") + line.split("] ", 2)[-1][:120], flush=True)
+            try:
+                frame = BL.word(emu, BL.FRAME_COUNTER)
+            except ConnectionError:
+                # a core reset or reload (netplay, a new content) moves the game's memory: find it again
+                pad.release()
+                emu = None
+                while emu is None:
+                    time.sleep(0.5)
+                    emu = GEN.attach(EXE)
+                live = BL.Live(emu)
+                print("the game's memory moved (a reset): attached again", flush=True)
+                continue
+            if frame == last_frame:
+                time.sleep(0.001)
+                continue
+            last_frame = frame
+            t = None
+            if ports.mine in CONTTEAM:
+                t = {1: 0, 2: 1}.get(BL.word(emu, CONTTEAM[ports.mine]))
+            play = BL.in_play(emu)
+            reason = ("off its port" if ports.mine is None else f"controller {ports.mine} has no team" if t is None
+                      else None if play else "not in play")
+            if reason:
+                pad.release()
+                if reason != waiting:
+                    print(f"waiting: {reason}", flush=True)
+                    waiting = reason
+                continue
+            if waiting:
+                print("playing", flush=True)
+                waiting = None
+            if bot is None or t != team:
+                team, bot = t, Bot(t, version)
+                print(f"the bot plays {'Home' if t == 0 else 'Away'} on controller {ports.mine}", flush=True)
+            live.refresh()
+            buttons = bot.step(live)
+            pad.hold(buttons)
+            if DEBUG and frame % 60 == 0:               # do the presses arrive? (NHL94_NET_DEBUG=1)
+                print(f"frame {frame}: pressing {' '.join(buttons) or '-'}; the game's pads $BEEF {BL.byte(emu, 0xBEEF):02X}"
+                      f" $BEF1 {BL.byte(emu, 0xBEF1):02X}", flush=True)
+    except KeyboardInterrupt:
+        print("stopped", flush=True)
+    finally:
+        pad.release()
+        BL.log_session("stop", f"net {version}")
+
+
+BOT_CFG = {
+    "netplay_public_announce": "false", "netplay_use_mitm_server": "false", "netplay_nat_traversal": "false",
+    "netplay_ip_port": "55437", "netplay_nickname": "NHL94 Bot", "netplay_input_latency_frames_min": "0",
+    "netplay_input_latency_frames_range": "0", "netplay_start_as_spectator": "false",
+    "network_cmd_enable": "true", "network_cmd_port": "55365",
+    "network_remote_enable": "true", "network_remote_base_port": "55410", "network_remote_enable_user_p1": "true",
+    "audio_enable": "true", "audio_sync": "true", "audio_mute_enable": "true", "audio_volume": "-80.000000",
+    "video_vsync": "false", "video_hard_sync": "false", "vrr_runloop_enable": "false", "video_fullscreen": "false",
+    "video_window_save_positions": "true", "video_windowed_position_width": "320",
+    "video_windowed_position_height": "240", "video_windowed_position_x": "0", "video_windowed_position_y": "0",
+    "menu_driver": "null", "pause_nonactive": "false", "config_save_on_exit": "false",
+    "log_to_file": "true", "log_to_file_timestamp": "false", "log_verbosity": "true", "cheevos_enable": "false",
+    "input_autodetect_enable": "false", "input_menu_toggle": "nul",
+    "input_joypad_driver": "null", "input_player1_joypad_index": "15",
+}
+KEEP_BOUND = re.compile(r"input_(driver|joypad_driver|max_users|libretro_device|analog|sensitivity|axis_threshold|turbo|"
+                        r"bind_|poll|menu_|keyboard_layout|autodetect|remap|overlay|auto_game_focus|nowinkey|block|"
+                        r"button_axis|duty|rumble|hotkey_block|touch|small|quit_gamepad|device_|split|"
+                        r"game_focus_toggle_mode|player\d+_(analog_dpad|mouse|joypad|device))")
+
+
+def make_config(src, out, port=None):
+    """The bot's retroarch.cfg from a RetroArch 1.17 one: BOT_CFG's settings, every keyboard key unbound, passwords and
+    a custom relay server blanked."""
+    s = Path(src).read_text(encoding="utf-8")
+
+    def unbind(m):
+        return m.group(0) if KEEP_BOUND.match(m.group(1)) else f'{m.group(1)} = "nul"'
+    s = re.sub(r'^(input_[a-z0-9_]+?)(?<!_btn)(?<!_axis)(?<!_mbtn)(?<!_index)(?<!_type)(?<!_mode)(?<!_driver)'
+               r' = "(?!nul")[^"]*"$', unbind, s, flags=re.M)
+    sets = dict(BOT_CFG, **({"netplay_ip_port": str(port)} if port else {}))
+    for k in ("netplay_password", "netplay_spectate_password", "netplay_custom_mitm_server",
+              "cheevos_password", "cheevos_token"):
+        sets[k] = ""
+    for k, v in sets.items():
+        if re.search(rf"^{k} = ", s, flags=re.M):
+            s = re.sub(rf"^{k} = .*$", lambda m: f'{k} = "{v}"', s, flags=re.M)
+        else:
+            s += f'{k} = "{v}"\n'
+    Path(out).write_text(s, encoding="utf-8", newline="\n")
+    print(f"wrote {out}: netplay port {sets['netplay_ip_port']}, not announced, keyboard unbound, muted sound, vsync off")
+
+
+def rewinds(exes, seconds):
+    emus = {}
+    for x in exes:
+        e = GEN.attach(x)
+        if e is None:
+            print(f"{x}: no Genesis game found")
+            return
+        emus[x] = e
+    seen = {x: [] for x in emus}
+    last = dict.fromkeys(emus)
+    t0 = time.perf_counter()
+    while time.perf_counter() - t0 < seconds:
+        for x, e in emus.items():
+            v = e.word(0xB03E)
+            if v != last[x]:
+                seen[x].append((time.perf_counter() - t0, v))
+                last[x] = v
+    for x, L in seen.items():
+        depth = {}
+        for (_, a), (_, b) in zip(L, L[1:]):
+            d = (a - b) & 0xFFFF
+            if 0 < d < 50:                              # a step back (larger ones are the game resetting its counter)
+                depth[d] = depth.get(d, 0) + 1
+        n = sum(depth.values())
+        print(f"{x}: {n} rewinds in {seconds} s ({n / seconds:.1f} a second); frames back: {dict(sorted(depth.items()))}")
+    if len(emus) == 2:
+        (xa, A), (xb, B) = seen.items()
+        for t in (seconds * 0.25, seconds * 0.5, seconds * 0.75):
+            fa = [v for s_, v in A if s_ <= t][-1]
+            fb = [v for s_, v in B if s_ <= t][-1]
+            print(f"at {t:.0f} s: {xa} is {((fa - fb + 0x8000) & 0xFFFF) - 0x8000} frames ahead of {xb}")
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        return
+    if sys.argv[1] == "config":
+        make_config(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
+        return
+    if sys.argv[1] == "rewinds":
+        args = sys.argv[2:]
+        secs = int(args.pop()) if args and args[-1].isdigit() else 60
+        rewinds(args, secs)
+        return
+    from bot import DEFAULT_VERSION
+    run(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_VERSION)
+
+
+if __name__ == "__main__":
+    main()

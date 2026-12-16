@@ -14162,3 +14162,28 @@ seeds; goals per 100 entries, + better for the defence.
     a game (2.41 against 2.43), shots +0.22 +- 0.36; pucks lost 32.7 against 34.4 (-1.7 +- 0.6), carries 58.4 against
     61.2. It keeps the puck a little more, and that doesn't turn into goals.
   Both off (snes_bot chase=1 / evade=1 to try them).
+
+## Netplay rewinds: why skaters jump in RetroArch netplay (2026-12-16)
+
+Found while testing the bot as a netplay host (BOT_PLAN "Playing the bot online"), the user's RetroArch 1.17 joining
+as the client on the same PC. The community has long seen "little teleports" in netplay that come and go, put down to
+dropped packets. Measured with `bot_net.py rewinds`: each copy's game frame counter ($B03E) read about 1,000 times a
+second (memory read only); a step back is a rewind (netplay going back to correct a wrong guess of the other side's
+input), its size the frames redone.
+
+- Netplay never waits for the other side: it guesses their input unchanged and corrects when the real one arrives. A
+  copy checks the network once a frame, so even on one PC the other side's input comes a frame or two late (the 14-16 ms
+  "ping" shown). Two-frame corrections don't show.
+- The bot's copy had no sound (null driver) and vsync on in a minimised window. It fell behind: the client ran 6-7
+  frames ahead of the host all the time, at its limit. In 2 minutes (real) the client rewound 2,155 times, about 18 a
+  second, almost all 7 or 8 frames deep, and stalled 66 times for over 30 ms (real) waiting for the host. The user saw
+  skaters jump (a deke went from one side to the other), a whistle and the referee's box shown for a frame or two and
+  taken back, and brief freezes; the instant replay, played from the real inputs, was smooth.
+- Not the cause: the bot's busy pressing (31 changes a second against the user's 6; held to 4.7 against 5.0 by a 3-frame
+  hold, no change), and input delay (2 frames: no change; 6: less jumping, but the user's own controls lagged).
+- The fix: sound on, muted, and vsync off on the host, so it paced itself by its sound as the client does and could
+  catch up after a hiccup. Then the two copies ran on the same frame; the client rewound about 10 times a second, almost
+  all 2 frames deep, and the user played a whole game: "it ran great".
+- For people's games: the deep rewinds come when one side's RetroArch runs behind and can't catch up (no sound pacing,
+  vsync leaving no room, a busy computer), not from the connection alone. Not yet measured between two people; the same
+  count on both copies would show which side falls behind.

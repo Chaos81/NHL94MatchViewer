@@ -97,9 +97,10 @@ class Attached:
         self.pid, self.handle, self.ram, self.rom = pid, handle, None, None
 
     @classmethod
-    def attach(cls):
-        """The running emulator with this system's core and a game loaded, or None."""
-        pid = find_process()
+    def attach(cls, name="retroarch.exe"):
+        """The running emulator with this system's core and a game loaded, or None. (name: the program's file name;
+        2026-12-16, the bot's own RetroArch copy as a netplay host, retroarch_bot.exe, so the helper never finds it)"""
+        pid = find_process(name)
         if not pid:
             return None
         module = find_module(pid, cls.module_prefix)

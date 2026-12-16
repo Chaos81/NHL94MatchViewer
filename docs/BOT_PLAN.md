@@ -370,3 +370,32 @@ only while RetroArch has the focus and the game is in play; anything else lets e
 would press without sending anything; `test` checks each key reaches controller 2 ($BEF1); `play [version]` plays.
 Checked offline: the bot driven through the runner's reader over a recorded game decides as in the harness. Its
 buttons reach the game a frame late (the harness had none).
+
+## Playing the bot online through netplay (2026-12-16)
+
+The user's idea: the bot as a RetroArch netplay host that a person joins, on a cheap cloud machine launched by a Discord
+command (like their relay-server command: up for 90 minutes, then shut down). Kept in this repo; the Discord command,
+the cloud launch, the storage and the ROMs stay the user's, out of git.
+
+`analysis/scoring_map/bot_net.py`: the bot's own RetroArch copy (retroarch_bot.exe) hosts; the script reads its memory
+(tools/systems by process name), steps bot.py each frame and presses through RetroArch's Network RetroPad (UDP), and
+follows netplay from the host's log. `config` makes the copy's retroarch.cfg; `rewinds` counts netplay rewinds.
+
+The port rule (the user's design; on the Genesis the port decides the team): the bot hosts as player 1 and never stays
+a spectator. When the person presses "i" to step off, the bot moves to the port they left: from player 1 it steps off
+and waits until the person has taken player 1, then rejoins as player 2; from player 2 it steps off and rejoins at once
+(player 1, the lowest free port). Played both ways twice in the first test, with no desync.
+
+What the first local test (the user's RetroArch 1.17 as the client, one PC) settled:
+- The Network RetroPad takes one message a frame and a message sets one button: a message for every button every frame
+  queued up (52 s (real) of presses played out late, one of them a START that left the game in an instant replay). So
+  one change a frame, the most needed first.
+- In netplay the host's input is its local user 1 whichever port it holds.
+- The host must have sound (muted) and vsync off: see STUDY_NOTES "Netplay rewinds". Without, the person saw skaters
+  jump and a whistle shown and taken back; with, the user played a whole game: "it ran great".
+- Not announced, not relayed, on a port of its own (55437): on the netplay default 55435 a router's forward for the
+  user's own hosting let a stranger's lobby spectator in. Every keyboard key unbound: key presses reset its game.
+- Players: two players, the person and the bot on opposite teams; User Records off (the bot can't enter a name).
+
+Next: a cloud package (Linux, a null sound sink, the named ROMs from the user's storage, the ROM checked before the
+address is posted), then ROMs the player attaches (used for that session only, never kept); the SNES bot.
