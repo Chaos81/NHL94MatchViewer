@@ -13909,3 +13909,33 @@ Script: `gen_shot_map_check.py`.
   - Start of a game: before Exit Game, and before a reset, $FFDEA4-$FFDEB3 were set to $1234 and the posts to 1 / 2
     (the log held 34 and 3 shots). At the next game's first frame of play the log count, both posts words and all of
     $FFDEA4-$FFDEB3 were 0, both times. The 4 posts games started at 0 too.
+
+## NOSE4Web's shot map on NHL '95 (Genesis, 2026-12-15)
+
+NHL 94's shot map with the three fixes, moved to NHL '95: NHL_95_shotmap (10E4A8D1), W18_shotmap (08A666C7),
+W18_shotmap_qr (A6AAF258), W18p_shotmap_qr (4603D3B0); `gen95_shot_map_check.py`.
+- Bytes: the five hooks as described ($84BEE doshot, $8ABEE ChkShotStat, $8AC5E .foundplayer, $81492 a2touchpuck,
+  $9BF2 StartGame's jsr ReadJoy1), SetStatsMenuItems at $7E7A8, the code, the checksum. On retail the power-on ROM
+  check (jsr $1A72C0 at $690) is three nops and the code sits over the check's routine; W18 already skips it. On the
+  W18 QR build the 12-14 QR-after build's hook at $7E3D2 is back to the original bytes, and its code space holds the
+  shot map; the code after the game still shows (the $9FE5 hook).
+- Free RAM: on retail, W18 and the 12-14 QR builds (gen95_ram_use_check, a whole game) $FFDC84-$FFDFFF never changed;
+  the QR builds use up to $FFE4E5.
+- Games (computer against computer, every frame watched): retail (1-1 into overtime, 1-2), W18, W18 QR, W18p (season
+  mode), a W18 game into overtime (regulation 2 s a period, 0-0) and a retail playoff game (20-minute periods, 167
+  entries, no resets): saves + goals and goals equal Game Stats for both teams in all six. Every entry at the
+  shooter's place by the map's rule (0 px); goals credited without a counted shot (a teammate's tip or rebound) sit
+  at the scorer's place, noted in the frame the goal stops the clock. Team bits and period bits right; home's marks
+  right of centre (all), visitors' left (all but shots from their own half). Shootout mode: the shot flag on 942
+  frames, nothing noted.
+- Screen (the STATS tab's last line; line 5 in the playoff list; SHOT MAP then QR CODE on the QR builds after the
+  game): rink, marks, key, initials, counts, the period's name. VDP register 18 is $1C while it shows. Stands in
+  44-57 frames, 60 with a full log of 184 (23 of each kind a team). The last view is min(gsp, 3), or 4 once an
+  overtime shot is logged: in a mid-period pause the current period has no view of its own (period 1: All only;
+  period 2: All and 1st), overtime's view appears with its first shot. A / B / C / START return to the line with the
+  menu as before. Resumed play: the same 600 frames as without the map from every state; once (retail mid 3rd, into
+  a stoppage) the play differed, and a plain wait in the menu reproduced it exactly (any wait of 2 mod 4 frames): the
+  game's play depends on the pause's length, not on the map.
+- New games: after a reset the log (3) stays until the new game's StartGame empties it; 0 at its first frame of play.
+  Exit Game from the end menu (INFO line 0) went to Game Setup and froze there (work RAM unchanged from 150 frames
+  on) in this harness on unchanged retail and W18 as well, so the way to a second game was the reset.
