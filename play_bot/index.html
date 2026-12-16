@@ -322,8 +322,10 @@ function findRam() {
     for (let j = 2; j < 31; j++) if (w[i + (0xE0 + j) * k] !== p) { same = false; break; }
     if (!same) continue;
     const rom = w[i];
-    if (rom + 0x104 <= h.length && h[rom + 0x100] === 0x45 && h[rom + 0x101] === 0x53 && h[rom + 0x102] === 0x41 && h[rom + 0x103] === 0x47)
+    if (rom + 0x104 <= h.length && h[rom + 0x100] === 0x45 && h[rom + 0x101] === 0x53 && h[rom + 0x102] === 0x41 && h[rom + 0x103] === 0x47) {
+      evo = rom + 0x140 <= h.length && String.fromCharCode(...[...Array(11).keys()].map(j => h[rom + ((0x120 + j) ^ 1)])) === "NHL 94: EVO";
       return p;
+    }
   }
   return null;
 }
@@ -372,7 +374,30 @@ function inPlay() {
 // So then the bot joins once the game screen is up ($FFF7 = 0), after the name screens and before the opening faceoff,
 // where the game hands each pad its skater (ResetAndSelectPlayers; joining later left the computer playing the bot's
 // team until the next faceoff).
+// Adam Catalyst's NHL 94: EVO (2026-12-15, the user on iOS: the bot's star sat unassigned) picks teams on its own Players
+// Setup screen, SNES-style: a star per pad, moved left (Visitors), centre (none) or right (Home), kept as one byte per pad
+// at $FFF530 (pad 1) / $FFF531 (pad 2): 0 Visitors, 1 none, 2 Home. START turns them into cont1team / cont2team, and with
+// them each pad's controls; a later write to cont2team (below) gives pad 2 no skater on EVO. So there the page puts the
+// bot's star under the other team from pad 1's, and leaves it alone while pad 1's star is in the centre. The word is 0
+// until the screen opens and changes only there: as it opens (0 -> set) the page writes pad 2's byte, before the screen's
+// first draw; after that the screen redraws a star only on its pad's press, so when you move yours the page presses pad
+// 2's d-pad toward the other team (held 4 frames, let go 8), as a person would.
+let evo = false;
+const evoPad = { last: 0, hold: 0, rest: 0, dir: null };
+function assignBotEvo() {
+  const word = rw(0xF530), p1 = rb(0xF530), p2 = rb(0xF531), gm = EJS_emulator.gameManager;
+  const opened = evoPad.last === 0 && word !== 0;
+  evoPad.last = word;
+  if (evoPad.hold && --evoPad.hold === 0) { gm.simulateInput(BOT_PLAYER, PAD[evoPad.dir], 0); evoPad.rest = 8; }
+  if (evoPad.hold || (evoPad.rest && evoPad.rest--)) return;
+  if (!(p1 === 0 || p1 === 2) || p2 > 2 || p2 === 2 - p1) return;
+  if (opened) { heap()[ram + (0xF531 ^ 1)] = 2 - p1; return; }
+  evoPad.dir = 2 - p1 > p2 ? "RIGHT" : "LEFT";
+  gm.simulateInput(BOT_PLAYER, PAD[evoPad.dir], 1);
+  evoPad.hold = 4;
+}
 function assignBot() {
+  if (evo) assignBotEvo();
   const c1 = rw(0xC328), c2 = rw(0xC32A);
   if (!((c1 === 1 || c1 === 2) && c2 === 0)) return;
   if (rw(0xD054) === 0 && rb(0xFFF7) !== 0) return;
@@ -576,7 +601,8 @@ const GEN = {
   team: i => statTeam(i ? STATS_GEN.away : STATS_GEN.home, i),
   keys: "arrows, A / S / D = Genesis A / B / C, Enter = Start (gamepad X / A / B)",
   ready: "in Game Setup set Players to One - Home or One - Visitor, pick the teams and start the game",
-  noTeam: "no team for controller 2 yet (Game Setup, Players: One - Home or One - Visitor)",
+  get noTeam() { return evo ? "no team for controller 2 yet (Players Setup: move your star under a team; the bot's goes under the other)"
+    : "no team for controller 2 yet (Game Setup, Players: One - Home or One - Visitor)"; },
   step: (team, version) => ({ snes: false, block: heap().slice(ram + 0xB000, ram + 0xB900).buffer, team, version,
                                hg: rw(0xC6DA), ag: rw(0xCA3E), ps: rw(0xC2F2) }),     // the score; BA_PS_flags (a penalty shot under way: bot.py's PENSHOT)
   reset: () => { if (botW) botW.postMessage({ type: "reset" }); botBusy = botNext = null; },
@@ -1072,6 +1098,11 @@ function start(name, buf) {
   window.EJS_gameName = system === SNES ? "NHL 94 SNES" : "NHL 94";
   window.EJS_startOnLoaded = true;
   window.EJS_defaultControls = system.controls();
+  // EmulatorJS 4.2.3's Control Settings has the Sega 6-button labels (A B C X Y Z START MODE) only under "segaCD" /
+  // "sega32x": "segaMD" fell through to its generic list (B Y SELECT A X L R ...), and a gamepad couldn't be set by the
+  // Genesis's names (the user, 2026-12-15, an Xbox pad on iOS). The same ids (A 1, B 0, C 8); the touch gamepad is the
+  // same for segaMD and segaCD.
+  if (system !== SNES) window.EJS_controlScheme = "segaCD";
   window.EJS_onGameStart = onGameStart;
   const loader = i => {                         // three tries, as Pyodide's
     const s = document.createElement("script");

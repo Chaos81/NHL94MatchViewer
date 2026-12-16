@@ -2792,6 +2792,19 @@ bullet below).
   computer). A late answer after play stops or the side changes is dropped. Checks passed: webbot_check.mjs (also with
   `NHL94_THROTTLE=6`, the page's CPU slowed through DevTools: the old page kept full speed there too, at 2.7 ms a
   decision, so a desktop doesn't show the phone's slowdown), webbot_check_snes.mjs, webbot_record.mjs.
+- NHL 94: EVO (Adam Catalyst's hack, 2026-12-15, a player on iOS: the bot's star sat unassigned on its Players Setup
+  screen). EVO picks teams SNES-style on its own screen, a star per pad, one byte per pad at $FFF530 / $FFF531 (0
+  Visitors, 1 none, 2 Home; 0 until the screen opens, $0201 there); START turns them into cont1team / cont2team and
+  each pad's controls. The page's retail way, writing cont2team after the menus, gives pad 2 no skater on EVO (tried:
+  no away record person-controlled). So with EVO's header ("NHL 94: EVO" at $120) the page writes pad 2's byte as the
+  screen opens (before its first draw) and, when you move your star afterwards, presses pad 2's d-pad toward the other
+  team (the screen redraws a star only on its pad's press; nothing in RAM asks for it). Checked in headless Edge: the
+  bot's star follows yours both ways and the pads come out right; webbot_check.mjs passes on EVO v0.4.0 and retail
+  (its `away` case sets Game Setup's Players, which EVO doesn't use).
+- Control Settings' labels (2026-12-15, a player setting an Xbox pad): EmulatorJS 4.2.3 has the Sega 6-button labels
+  only under the "segaCD" / "sega32x" control schemes; "segaMD" fell through to its generic SNES-style list (B Y SELECT
+  A X L R ...). The page sets `EJS_controlScheme = "segaCD"` for the Genesis: A B C X Y Z START MODE, the same ids,
+  the same touch gamepad.
 - Test: `python tests/webbot_serve.py ROM` (the repo on localhost:8094, the ROM at /test_rom.bin), then
   `node tests/webbot_check.mjs [SECONDS]` (headless Edge with its own profile through the DevTools protocol: START on
   controller 1 to play, cont2team set to the visitors in the page's own emulator, the bot watched). First run
