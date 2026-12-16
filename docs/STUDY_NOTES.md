@@ -14080,3 +14080,6 @@ tiles. Builds: nhl94_matchup_fade (both), nhl94_matchup, nhl94_fade, CDL12_match
   retail does, on nhl94_matchup and CDL12_matchup_fade; its later pages are frame for frame the new builds'.
   Pages by the timer and by hand, START into the game and the face-off fade (goal, whistle, icing, penalty, period
   start) on the new fade builds: as in the first trial.
+- Third builds (andi.w #$0EEE,d1 in place): all three fade in over 19 frames as retail, colour RAM black before;
+  every whole screen through the pages and into the game identical to the masked scratch copies; the face-off fade on
+  both fade builds after all eight stoppages as in the first trial (no frames of anything else, 20-frame fade).
