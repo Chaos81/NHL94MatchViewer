@@ -109,7 +109,24 @@ def make_watch(e, log):
                 log["kind_changes"].append(dict(common, i=i, old=state["kinds"][i], new=k & 3, byte=k))
                 state["kinds"][i] = k & 3
         state["n"] = n
-        log["last"] = dict(common, n=n, entries=ent, mark=L.w(0xC), shots=team_shots(e), goals=[e.w(GOALS), e.w(GOALS + 2)])
+        # 2026-12-16: NOSE4Web's Blocked Shots (a byte a roster place at $7E:FE40, SA-1 $40:5600, visitors +$1A;
+        # totals words +$34 / +$36) and every touch (the last touch $0CF3 changing) while a shot was pending
+        blk = (lambda o: L.bw[0x5600 + o]) if L.bw is not None else (lambda o: e.ram[0xFE40 + o])
+        bc = bytes(blk(i) for i in range(0x34))
+        bt = [blk(0x34) | blk(0x35) << 8, blk(0x36) | blk(0x37) << 8]
+        if state.get("bt") is not None and (bt != state["bt"] or bc != state["bc"]):
+            log.setdefault("blocks", []).append(dict(common, was=state["bt"], now=bt,
+                                                     places=[i for i in range(0x34) if bc[i] != state["bc"][i]]))
+        lp = e.w(SCORER)
+        sh = bool(e.w(SFLAGS) & 0x1000)                 # a shot in flight
+        if state.get("sh") and not sh:
+            log.setdefault("touches", []).append(dict(common, pend=state["pend"], lp=lp, lp_was=state.get("lp"),
+                                                      pos=e.w(0x0F43 + 2 * lp) if lp < 12 else None,
+                                                      blk=state.get("bt") is not None and bt != state["bt"]))
+        state["sh"] = sh
+        state["bt"], state["bc"], state["lp"], state["pend"] = bt, bc, lp, s16(L.w(2))
+        log["last"] = dict(common, n=n, entries=ent, mark=L.w(0xC), shots=team_shots(e), goals=[e.w(GOALS), e.w(GOALS + 2)],
+                           blocks=bt)
     return watch, L
 
 
@@ -308,6 +325,21 @@ def report(outs):
         res["ints"] = log.get("ints")
         res["shootout_at"] = log.get("shootout_at")
         res["goal_events"] = [{k: v for k, v in g.items()} for g in log.get("goal_events", [])]
+        if "blocks" in end:
+            res["blocks"] = dict(map_blocked_of_home_shots=cnt["home"][2], map_blocked_of_vis_shots=cnt["vis"][2],
+                                 home_blocks_total=end["blocks"][0], vis_blocks_total=end["blocks"][1],
+                                 count_events=len(log.get("blocks", [])))
+            tc = {}
+            for t in log.get("touches", []):
+                i = t["pend"]
+                if not 0 <= i < len(final):
+                    continue
+                vis = bool(final[i][2] & 4)
+                lp = t["lp"]
+                who = ("goalie" if t["pos"] == 0 else "opp skater" if (lp >= 6) != vis else "teammate") if lp < 12 else "none"
+                key = f"{who if t['lp'] != t.get('lp_was', -1) else 'no new touch'} {'body' if t['blk'] else 'no count'} -> {KINDS[final[i][2] & 3]}"
+                tc[key] = tc.get(key, 0) + 1
+            res["touches"] = tc
         print(json.dumps(res))
 
 
@@ -554,6 +586,9 @@ def place_of(e, o, ent):
     return max(abs(ex - ent[0]), abs(ey - ent[1]))
 
 
+PERIOD = None
+
+
 def force(rom, out):
     """Forced paths: a tip (shotplayer set to a teammate while a shot that scores is in the air) from the goal states
     play saved (missgoal_*.state, 2-8 s before each goal); a goal within 3 s of a save (the puck put on a real goal's
@@ -571,9 +606,6 @@ def force(rom, out):
         if plain["goal_at"] is None:
             continue
         trail = trail or plain["trail"]
-        if not any(k & 3 == 3 and not k & 0x20 for _, (_, _, k) in plain["changed"] + [((0, (0, 0, x[1][2]))) for x in plain["new"]]):
-            # (goal not from the pending shot: kept for the trail only)
-            pass
         e.unserialize(base)
         info = {}
 
@@ -627,6 +659,23 @@ def force(rom, out):
         t = trail[-4]
         m = 1 if (t[1] > 0) == (sign > 0) else -1
         before = dict(lastplayer=e.w(SCORER), entry=ent2[saved_i], goalie=gl)
+        if PERIOD is not None:
+            # 2026-12-16 (NOSE4Web's item 4: a deflected goal takes the last shot only if it was in the same period):
+            # the save made to look a period older, "gsp" the log's last-note period word (+6) one less, "bits" the
+            # entry's period bits too; "same" left as it is (the control)
+            if e.w(GSP) < 1:
+                res["quick"].append(dict(state=st.name, skipped="period 1"))
+                continue
+            before["variant"] = PERIOD
+            if PERIOD in ("gsp", "bits"):
+                L.setw(6, e.w(GSP) - 1)
+            if PERIOD == "bits":
+                eb = 0x13 + 4 * saved_i
+                L.setb(eb, (L.b(eb) & ~0x18) | ((min(e.w(GSP), 3) - 1) << 3))
+            before["log_gsp_clock"] = [L.w(6), L.w(8)]
+            before["last_note_F0_F2"] = [L.w(0xF0), L.w(0xF2)]
+            before["n"], before["gsp_clock"] = L.w(0), [e.w(GSP), e.w(CLOCK)]
+            before["entry_now"] = L.entries()[1][saved_i]
         if TOUCH:
             e.setw(SCORER, gl)                       # the saving goalie the last to touch it (the other team)
         e.setw(PUCKC, 0xFFFF)
@@ -640,7 +689,7 @@ def force(rom, out):
         n3, ent3 = L.entries()
         res["quick"].append(dict(state=st.name, saved_entry=saved_i, before=before, goal_at=q["goal_at"], goals=q["goals"],
                                  shots=q["shots"], new=q["new"], changed=q["changed"], lastplayer_at_goal=e.w(SCORER)))
-    (out / "force.json").write_text(json.dumps(res))
+    (out / (f"period_{PERIOD}.json" if PERIOD else "force.json")).write_text(json.dumps(res))
     print(json.dumps(res))
 
 
@@ -697,6 +746,10 @@ def main():
         menu(a[1], a[2], a[3], int(a[4]) if len(a) > 4 else 0)
     elif a[0] == "full":
         full(a[1], a[2], a[3])
+    elif a[0] == "period":
+        global PERIOD
+        PERIOD = a[3]
+        force(a[1], a[2])
     elif a[0] == "force":
         global TOUCH
         TOUCH = "--touch" in a

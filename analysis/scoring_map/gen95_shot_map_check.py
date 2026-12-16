@@ -39,6 +39,7 @@ BASE, SZ = 0xAC62, 0x80
 HOME, AWAY = 0xC288, 0xC5EE          # team stat blocks: +0 shots, +$C goals
 SF12, TAB, ITEM = 0xBF0E, 0xDC69, 0xCADF
 KINDS = ("missed", "save", "blocked", "goal")
+BLK, BLKTOT = 0xEA90, (0xEB04, 0xEE6A)
 
 
 def signed(v):
@@ -97,7 +98,23 @@ def make_watch(log):
                 log["kind_changes"].append(dict(common, i=i, old=state["kinds"][i], new=k))
                 state["kinds"][i] = k
         state["n"] = n
+        # 2026-12-16: NOSE4Web's Blocked Shots ($FFEA90 a byte a roster place, visitors +$20; totals $FFEB04 /
+        # $FFEE6A) and every touch (lastplayer $BAD8 changing) while a shot was pending
+        bc = bytes(e.b(BLK + i) for i in range(64))
+        bt = [e.w(t) for t in BLKTOT]
+        if state.get("bt") is not None and (bt != state["bt"] or bc != state["bc"]):
+            log.setdefault("blocks", []).append(dict(common, was=state["bt"], now=bt,
+                                                     places=[i for i in range(64) if bc[i] != state["bc"][i]]))
+        lp = e.w(0xBB80)                                # ltplayer: a2touchpuck's last touch
+        sh = bool(e.b(SFLAGS2) & 0x10)                  # sf2shot: a shot in flight
+        if state.get("sh") and not sh:
+            log.setdefault("touches", []).append(dict(common, pend=state["pend"], lp=lp, lp_was=state.get("lp"),
+                                                      pos=e.w(BASE + SZ * lp + 0x34) if lp < 12 else None,
+                                                      blk=state.get("bt") is not None and bt != state["bt"]))
+        state["sh"] = sh
+        state["bt"], state["bc"], state["lp"], state["pend"] = bt, bc, lp, signed(e.w(LOG + 2))
         log["last"] = dict(common, n=n, entries=ent, mark=e.w(LOG + 0xC), home_shots=e.w(HOME), away_shots=e.w(AWAY),
+                           blocks=bt,
                            home_goals=e.w(HOME + 0xC), away_goals=e.w(AWAY + 0xC))
     return watch
 
@@ -255,6 +272,21 @@ def report(outs):
         res["right_of_centre"] = right
         res["noted_while_stopped"] = stopped
         res["kind_changes"] = [(k["i"], KINDS[k["old"]], KINDS[k["new"]]) for k in log["kind_changes"]]
+        if "blocks" in end:
+            res["blocks"] = dict(map_blocked_of_home_shots=cnt["home"][2], map_blocked_of_vis_shots=cnt["vis"][2],
+                                 home_blocks_total=end["blocks"][0], vis_blocks_total=end["blocks"][1],
+                                 count_events=len(log.get("blocks", [])))
+            tc = {}
+            for t in log.get("touches", []):
+                i = t["pend"]
+                if not 0 <= i < len(final):
+                    continue
+                vis = bool(final[i][2] & 4)
+                lp = t["lp"]
+                who = ("goalie" if t["pos"] == 0 else "opp skater" if (lp >= 6) != vis else "teammate") if lp < 12 else "none"
+                key = f"{who if t['lp'] != t.get('lp_was', -1) else 'no new touch'} {'body' if t['blk'] else 'no count'} -> {KINDS[final[i][2] & 3]}"
+                tc[key] = tc.get(key, 0) + 1
+            res["touches"] = tc
         print(json.dumps(res))
 
 

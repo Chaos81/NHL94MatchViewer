@@ -46,6 +46,7 @@ GMODE, GMODE2, SFLAGS2, GSP, CLOCK, SHOTPL = 0xC2EA, 0xC2FA, 0xC2EE, 0xC466, 0xC
 BASE, SZ = 0xB04A, 0x80
 HOME, AWAY = 0xC6CE, 0xCA32          # team stat blocks: +0 shots, +$C goals
 KINDS = ("missed", "save", "blocked", "goal")
+BLK, BLKTOT = 0xE890, (0xE904, 0xEC68)
 
 
 def entries(e):
@@ -113,8 +114,23 @@ def make_watch(log):
             log["posts"].append(dict(common, was=state["posts"], now=pw, pending=signed(e.w(LOG + 2)), n=n,
                                      lastplayer=e.w(0xBEDA), shotpl=e.w(SHOTPL)))
         state["posts"] = pw
+        # 2026-12-16 (blocks are body stops only): NOSE4Web's Blocked Shots counts ($FFE890, a byte a roster place,
+        # visitors +$20; totals $FFE904 / $FFEC68) and every touch (lastplayer $BEDA changing) while a shot was pending
+        bc = bytes(e.b(BLK + i) for i in range(64))
+        bt = [e.w(t) for t in BLKTOT]
+        if state.get("bt") is not None and (bt != state["bt"] or bc != state["bc"]):
+            log.setdefault("blocks", []).append(dict(common, was=state["bt"], now=bt,
+                                                     places=[i for i in range(64) if bc[i] != state["bc"][i]]))
+        state["bt"], state["bc"] = bt, bc
+        lp = e.w(0xBF7A)                                # ltplayer: a2touchpuck's last touch (SCnum)
+        sh = bool(e.b(SFLAGS2) & 0x10)                  # sf2shot: a shot in flight
+        if state.get("sh") and not sh:
+            log.setdefault("touches", []).append(dict(common, pend=state["pend"], lp=lp, lp_was=state.get("lp"),
+                                                      pos=e.b(BASE + SZ * lp + 0x35) if lp < 12 else None,
+                                                      blk=bt != state.get("bt_prev"), shots=[e.w(HOME), e.w(AWAY)]))
+        state["lp"], state["pend"], state["bt_prev"], state["sh"] = lp, signed(e.w(LOG + 2)), bt, sh
         if e.w(GSP) >= 4 and "end" not in log:
-            log["end"] = dict(common, n=n, entries=ent, posts=pw, home_shots=e.w(HOME), away_shots=e.w(AWAY),
+            log["end"] = dict(common, n=n, entries=ent, posts=pw, blocks=[e.w(t) for t in BLKTOT], home_shots=e.w(HOME), away_shots=e.w(AWAY),
                               home_goals=e.w(HOME + 0xC), away_goals=e.w(AWAY + 0xC))
     return watch
 
@@ -195,6 +211,25 @@ def report(out):
                            entry_team=("vis" if final[i][2] & 4 else "home") if 0 <= i < len(final) else None))
         res["posts"] = dict(end=end.get("posts"), events=pk)
         res["noted_while_stopped"] = stopped
+        # blocks: the map's blocked entries by the shooting team against each team's Blocked Shots total (the
+        # blockers'), and every touch on a pending shot: by whom, a body count with it or not, and what the entry became
+        if "blocks" in end:
+            res["blocks"] = dict(map_blocked_of_home_shots=cnt["home"][2], map_blocked_of_vis_shots=cnt["vis"][2],
+                                 home_blocks_total=end["blocks"][0], vis_blocks_total=end["blocks"][1],
+                                 count_events=len(log.get("blocks", [])))
+            tc = {}
+            for t in log.get("touches", []):
+                if "lp_was" not in t:
+                    continue                            # (the first games' watch: touches by the pending word)
+                i = t["pend"]
+                if not 0 <= i < len(final):
+                    continue
+                vis = bool(final[i][2] & 4)
+                lp = t["lp"]
+                who = ("goalie" if t["pos"] == 0 else "opp skater" if (lp >= 6) != vis else "teammate") if lp < 12 else "none"
+                key = f"{who if t['lp'] != t.get('lp_was', -1) else 'no new touch'} {'body' if t['blk'] else 'no count'} -> {KINDS[final[i][2] & 3]}"
+                tc[key] = tc.get(key, 0) + 1
+            res["touches"] = tc
         if m:
             res["vs_converter"] = vs_converter(log, m)
         allres.append(res)
@@ -338,7 +373,7 @@ def open_map(e):
     return settle(e, 1200, 30)
 
 
-def menu(rom, out, name):
+def menu(rom, out, name, back=0):
     from emu import Emu
     from gen_qr_check import Sys94 as S, ensure_menu, image, key, press, settle
     out = Path(out)
@@ -353,7 +388,9 @@ def menu(rom, out, name):
     res = dict(state=name, gsp=e.w(GSP), log_n=e.w(LOG), qr_dismissed_first=qr)
     menu_first = image(e)
     items = to_last_item(e)
-    res["items"] = items
+    for _ in range(back):                               # (QR builds after the game: QR Code last, Shot Map above it)
+        press(e, "UP")
+    res["items"] = items + [e.w(S.ITEM)]
     last_menu = image(e)
     last_menu.save(d / "menu_last.png")
     base = e.serialize()
@@ -557,7 +594,7 @@ def quit_early(rom, out):
     print(json.dumps(res))
 
 
-def post_shots(rom, out):
+def post_shots(rom, out, stick=False):
     import lowload
     from gen_qr_check import Sys94 as S, pads_off
     out = Path(out)
@@ -577,8 +614,13 @@ def post_shots(rom, out):
     SH, GA, PUCKC = 2, 11, 0xB7AA
     rec = lambda k: BASE + SZ * k
     shots = []
-    for y, x, aim, seed in [(y, x, aim, seed) for y in (160, 190) for x in range(-36, 37, 3)
-                            for aim in ((), ("LEFT",), ("RIGHT",)) for seed in (1, 2, 3)]:
+    # stick (2026-12-16, the stick saves): the goalie left in his net, the shooter at spots 50-150 out, C held 3-12
+    # frames, aims none / Left / Right / Up: each shot's game count against the map's new entry (retail: the count only)
+    spots = ([(y, x, aim, (seed, hold)) for y in (100, 130, 160) for x in range(-40, 41, 20)
+              for aim in ((), ("LEFT",), ("RIGHT",), ("UP",)) for seed in (1, 2) for hold in (3, 8, 12)] if stick else
+             [(y, x, aim, (seed, 3)) for y in (160, 190) for x in range(-36, 37, 3)
+              for aim in ((), ("LEFT",), ("RIGHT",)) for seed in (1, 2, 3)])
+    for y, x, aim, (seed, chold) in spots:
             if True:
                 e.unserialize(base)                     # (the moment's own clock: more time left reads as a new game)
                 e.setl(SEED, 0x2545F491 * seed & 0xFFFFFFFF)
@@ -596,6 +638,8 @@ def post_shots(rom, out):
                             e.setw(rec(k), x & 0xFFFF)
                             e.setw(rec(k) + 0x14, y & 0xFFFF)
                             e.setw(rec(k) + 0x54, 0)
+                        elif k == GA and stick:
+                            continue
                         elif k == GA:
                             e.setw(rec(k), -110 & 0xFFFF)
                             e.setw(rec(k) + 0x14, 240)
@@ -613,16 +657,16 @@ def post_shots(rom, out):
                 before = dict(posts=[e.w(0xE906), e.w(0xEC6A)], n=e.w(LOG), shots=e.w(HOME), goals=e.w(HOME + 0xC))
                 for k in range(200):
                     hold_still(False)
-                    e.run(1, hold=(["C"] if k < 3 else []) + list(aim))
+                    e.run(1, hold=(["C"] if k < chold else []) + list(aim))
                 n = e.w(LOG)
                 ent = entries(e)[1]
                 after = dict(posts=[e.w(0xE906), e.w(0xEC6A)], n=n, shots=e.w(HOME), goals=e.w(HOME + 0xC))
                 new = [KINDS[ent[i][2] & 3] for i in range(before["n"], min(n, MAXSHOTS))]
-                shots.append(dict(x=x, y=y, aim=aim[0] if aim else "", post=[a - b for a, b in zip(after["posts"], before["posts"])],
+                shots.append(dict(x=x, y=y, aim=aim[0] if aim else "", seed=seed, hold=chold, post=[a - b for a, b in zip(after["posts"], before["posts"])],
                                   new=new, shots=after["shots"] - before["shots"], goals=after["goals"] - before["goals"]))
             if len(shots) % 50 == 0:
                 lowload.breathe()
-    (out / "posts.json").write_text(json.dumps(shots))
+    (out / ("stick.json" if stick else "posts.json")).write_text(json.dumps(shots))
     from collections import Counter
     hit = [s for s in shots if any(s["post"])]
     print(json.dumps(dict(shots=len(shots), off_a_post=len(hit),
@@ -632,6 +676,100 @@ def post_shots(rom, out):
                           goals_after_post=sum(s["goals"] for s in hit),
                           all_new_kinds=Counter(",".join(s["new"]) for s in shots),
                           map_vs_game=Counter(f"map {sum(k in ('save', 'goal') for k in s['new'])} game {s['shots']}" for s in shots))))
+
+
+def pm(rom, out):
+    """2026-12-16 (NOSE4Web's third builds: the map's screen RAM moved off smozROM's plus-minus log, which grows 14
+    bytes a goal from $FFDEF6 and reached $FFE000 from a game's 20th goal): a computer game with both goalies held
+    out at the side of their nets in play, so goals pile up; at each break the plus-minus log ($FFDEF4-$FFE23F),
+    $FFE000-$FFE23F and $FFF900-$FFF97F read at the break, after the QR code shown after the game, after the Shot Map
+    (every view) and after the QR Code item (its code decoded); the game then resumed."""
+    import lowload
+    from gen_qr_check import Sys94 as S, pads_off, image, press, settle, key, decode_png, ensure_menu
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    lowload.gentle()
+    e = start(rom, out, 0)
+    ids = S.ids(e)
+    rd = lambda a, n: bytes(e.b(a + i) for i in range(n))          # noqa: E731
+    snap = lambda: dict(pm=rd(0xDEF4, 0xE240 - 0xDEF4), pal=rd(0xF900, 0x80), qr=rd(0xE240, 0xE744 - 0xE240))   # noqa: E731
+
+    def cmp(a, b):
+        d = [i for i in range(len(a["pm"])) if a["pm"][i] != b["pm"][i]]
+        return dict(pm_bytes_changed=len(d), pm_changed_at=[hex(0xFFDEF4 + i) for i in d[:8]],
+                    ffe000_e23f_changed=sum(1 for i in d if 0xDEF4 + i >= 0xE000),
+                    f900_changed=sum(1 for i in range(0x80) if a["pal"][i] != b["pal"][i]),
+                    qr_area_changed=sum(1 for i in range(len(a["qr"])) if a["qr"][i] != b["qr"][i]))
+
+    res, frame, top, still, last = [], 0, e.w(GSP), 0, None
+    while frame < 60 * 60 * 90:
+        ours = S.ids(e) == ids
+        if ours and S.in_play(e):
+            for r in range(12):
+                b = BASE + SZ * r
+                if e.b(b + 0x35) == 0:
+                    e.setw(b, 100 if signed(e.w(b)) >= 0 else -100 & 0xFFFF)
+                    for off in (0x28, 0x2A):
+                        e.setw(b + off, 0)
+        if frame % 60 == 0:
+            c = e.w(CLOCK)
+            if ours and S.in_play(e):
+                pads_off(e, S)
+            still = still + 1 if c == last else 0
+            last = c
+        g = e.w(GSP)
+        if ours and g > top:
+            top = g
+            r = dict(gsp=g, goals=[e.w(HOME + 0xC), e.w(AWAY + 0xC)], pm_len=e.w(0xDEF4), log_n=e.w(LOG))
+            a = snap()
+            r["pm_entries"] = r["pm_len"] // 14
+            r["pm_entries_nonzero"] = sum(1 for k in range(r["pm_entries"]) if any(a["pm"][2 + 14 * k: 16 + 14 * k]))
+            e.run(300)
+            if g >= 4:
+                im = image(e)
+                im.save(out / "end_qr_after_game.png")
+                r["after_game_qr"] = {k: v for k, v in decode_png(out / "end_qr_after_game.png").items() if k in ("ok", "stage", "fault", "version")}
+                r["after_game_qr_vs_break"] = cmp(a, snap())
+                e.run(4, hold=["A"])
+                settle(e, 900, 60)
+            ensure_menu(e, S, ids)
+            e.run(30)
+            to_last_item(e)
+            last_item = e.w(S.ITEM)
+            press(e, "UP")
+            n, im = open_map(e)
+            im.save(out / f"map_g{g}.png")
+            visible(e, out / f"map_g{g}_visible.png")
+            for k in range(5):
+                e.run(4, hold=["RIGHT"])
+                settle(e, 600, 20)
+            e.run(4, hold=["B"])
+            settle(e, 900, 60)
+            r["map_frames"] = n
+            r["after_map_vs_break"] = cmp(a, snap())
+            press(e, "DOWN")
+            r["qr_item"] = [e.w(S.ITEM), last_item]
+            e.run(4, hold=["C"])
+            n, im = settle(e, 900, 60)
+            im.save(out / f"qr_g{g}.png")
+            r["qr_item_code"] = {k: v for k, v in decode_png(out / f"qr_g{g}.png").items() if k in ("ok", "stage", "fault", "version", "payload_chars")}
+            e.run(4, hold=["B"])
+            settle(e, 900, 60)
+            r["after_qr_vs_break"] = cmp(a, snap())
+            (out / f"g{g}.state").write_bytes(e.serialize())
+            res.append(r)
+            print(json.dumps(r), flush=True)
+            if g >= 4:
+                break
+            for _ in range(20):
+                press(e, "UP")
+            e.run(4, hold=["START"])
+            still, last = 0, None
+        e.run(1, hold=["START"] if still >= 8 and frame % 60 < 2 else [])
+        frame += 1
+        if frame % 6000 == 0:
+            lowload.breathe()
+    (out / "pm.json").write_text(json.dumps(res, indent=1))
 
 
 def main():
@@ -645,13 +783,17 @@ def main():
     elif a[0] == "play":
         play(a[1], a[2], a[3])
     elif a[0] == "menu":
-        menu(a[1], a[2], a[3])
+        menu(a[1], a[2], a[3], int(a[4]) if len(a) > 4 else 0)
     elif a[0] == "full":
         full(a[1], a[2], a[3])
     elif a[0] == "newgame":
         newgame(a[1], a[2])
     elif a[0] == "posts":
         post_shots(a[1], a[2])
+    elif a[0] == "stick":
+        post_shots(a[1], a[2], stick=True)
+    elif a[0] == "pm":
+        pm(a[1], a[2])
     elif a[0] == "quit":
         quit_early(a[1], a[2])
 

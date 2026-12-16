@@ -13948,6 +13948,50 @@ W18_shotmap_qr (A6AAF258), W18p_shotmap_qr (4603D3B0); `gen95_shot_map_check.py`
   with its first shot. Leaving and the screen as before; resumed play differs from a plain pause only by the
   pause's length, as before. `menu` now records the log at the moment the pause takes hold.
 
+## NOSE4Web's shot map fixes: stick saves, body-only blocks, the plus-minus log (2026-12-16)
+
+NOSE4Web's overnight builds: NHL 94 nhl94_shotmap_stick_blocks_pm (3B37A507) and CDL12_shotmap_stick_blocks_pm
+(BCAE6E12); NHL '95 nhl95_shotmap_stick_blocks (7A31D452) and W18_shotmap_stick_blocks (82BC29EF); SNES
+NHL94_shotmap_body (853C0700) and nhl94snes_SA1_shotmap_body (F7B5426C). `gen_shot_map_check.py` (new: `stick`, `pm`;
+the game watch now logs Blocked Shots' counts and every clearing of sf2shot with ltplayer, $FFBF7A), the same in
+`gen95_shot_map_check.py` (ltplayer $FFBB80) and `snes_shot_map_check.py` (new: `period`).
+- **Bytes:** NHL 94's stick-deflection hook ($151D6, jsr to the build's code: the save counted through `.addShot` and
+  the map's Count) is always on, not an option. NHL '95 carries the body fix ($7B6F6 / $7B704 cmp.w) but not the
+  stick-reach fix. Blocked Shots' RAM as before: NHL 94 $FFE890 / totals $FFE904, $FFEC68; '95 $FFEA90 / $FFEB04,
+  $FFEE6A; SNES $7E:FE40 (SA-1 $40:5600), totals +$34 / +$36.
+- **Shots and goals:** saves plus goals equal Game Stats' shots for both teams in all 18 NHL 94 computer games (9 a
+  build), the 4 NHL '95 games (two a build: a season game, a 0-0 tie into overtime, a W18 playoff game of 87 shots) and
+  the 2 SNES games (less the goals with bit 5, as the map's SHOTS column counts). Goals equal in all. Every entry
+  within 2 px of its shooter, except goals credited without a shot, which sit at the scorer (as before); nothing noted
+  with the clock stopped except such goals, noted in the frame the goal stops it.
+- **Stick saves** (`stick`: 360 scripted shots at the top net with the goalie in it, the same moment and seeds on
+  each ROM): on retail 108 of them never counted as shots. On CDL12 79 of those became saves, each +1 in Game Stats
+  and a SAVE on the map; over all 360 shots on both builds the map's SAVE + GOAL equals Game Stats' change exactly. (The
+  nhl94 build's scripted moment let in 132 goals where retail let in 2-ish: its play before the moment differs, so its
+  goalie probably stood elsewhere; the 18 natural games scored normally. Not looked into further.)
+- **Blocks:** every Blocked Shots count (NHL 94: 34 in 18 games; '95: 13; SNES: 6) came with the shot flag cleared
+  by a skater's body and the entry made BLOCK in the same frame or the next; every BLOCK entry had a count. Stick or
+  catch stops by an opposing skater (NHL 94: 4 in 9 games with the touch logged; '95: 4) and teammates' touches stayed
+  MISS. **The map's BLOCK for a team counts that team's shots that were blocked; Game Stats' Blocked Shots for a team
+  counts the blocks its own players made**, so each team's BLOCK equals the *other* team's Blocked Shots in every game
+  (equal to its own only when the two are level).
+- **The plus-minus log** (`pm`: both goalies held at the side of their nets, 33 and 37 goals): entries 33 and 37,
+  every one non-zero, the log reaching $FFE0FE / $FFE138. At each break, after the QR code shown after the game, after
+  the Shot Map (every view) and after QR Code, $FFDEF4-$FFE23F was unchanged. The map writes $FFF900-$F97F (its saved
+  colours) and $FFE240 up; the QR code $FFE240-$E743. The QR code decodes after the game and from the menu (version
+  21, 740 characters). Between periods QR Code isn't in the menu (Shot Map is the last line).
+- **Screens** (as before): NHL 94 the map stands in 35-37 frames (a full 184-shot log 50), views wrap both ways, A / B /
+  C / START return to Shot Map with the menu as before (ticker and Zamboni apart), the next period as without the map;
+  after the game Shot Map is second to last above QR Code. A new game after a whole one and a reset after 3 shots:
+  the log 0 at the new game's start, 0 through a no-shot game. NHL '95 the STATS tab's line 4, 45-48 frames, views
+  wrap, every button back to the line, a full log 61 frames; play after a mid-period pause differs as with any other
+  pause length. SNES 120-142 frames, list 1 at game over (Shot Map 15) and list 0 in play (16), each button back to the
+  line, the list as after a plain wait, play identical at game over, mid-period different as after Other Scores.
+- **SNES item 4** (`period same|gsp|bits`: a real save, 12 frames on the puck put into the saving goalie's net): with
+  the last touch the other team's (one case a build) the save becomes the goal; with the log's last-note period word
+  (+6) set one less, or that and the entry's period bits, the goal gets its own note (bit 5) and the save stays a save.
+  With the scoring team's last touch the goal is noted at the scorer in every variant (the rule as before).
+
 ## NOSE4Web's shot map on the SNES (2026-12-15)
 
 Five 2 MB builds: NHL94_shotmap (retail, code at $A0:DF02), NHL94_shotmap_qr (the same with the game-over QR Code),
