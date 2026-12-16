@@ -164,7 +164,7 @@ const BOT_PLAYER = 1;                                                  // contro
 
 const $ = id => document.getElementById(id);
 const say = (text, err) => { $("status").textContent = text; $("status").className = err ? "err" : ""; };
-const stats = window.webbotStats = { frames: 0, missed: 0, steps: 0, stepMs: 0, live: false, team: null, ram: null,
+const stats = window.webbotStats = { frames: 0, missed: 0, busy: 0, steps: 0, stepMs: 0, live: false, team: null, ram: null,
                                      buttons: "", version: null, error: null };
 
 // ---------- the ROM, remembered in this browser (IndexedDB) ----------
@@ -242,19 +242,38 @@ fillVersions().catch(e => say("Couldn't load the bot: " + e.message, true));
 // this page's buttons or the Bot menu took it away, and the keys did nothing until the game was clicked. Give it back.
 function focusGame() { try { window.EJS_emulator?.elements?.parent?.focus(); } catch (e) {} }
 
-async function loadBot() {
-  const pyodide = await loadPyodide({ indexURL: PYODIDE });
-  const glue = await fetchText("webbot.py");
-  pyodide.FS.writeFile("/home/pyodide/bot.py", await botTextP);
-  pyodide.FS.writeFile("/home/pyodide/webbot.py", glue);
-  for (const f of system === SNES ? SNES_PY : GEN_PY) {
-    pyodide.FS.writeFile("/home/pyodide/" + f.split("/").pop(), await fetchText(f));
-  }
-  pyodide.runPython("import sys; sys.path.insert(0, '/home/pyodide'); import webbot");
-  pySkill = pyodide.pyimport("bot").set_skill;                              // bot.py SKILL112: the sliders (GENS)
-  applySkill();
-  const wb = pyodide.pyimport("webbot");
-  pyStep = wb.step; pyReset = wb.reset; pyStepSnes = wb.step_snes; pyResetSnes = wb.reset_snes;
+// The bot runs in a web worker (bot_worker.js, its own Pyodide; 2026-12-15): in the page each decision came right
+// after each emulated frame, in the same animation frame, and on a phone the two took longer than a frame (iOS: the
+// game at half speed). The page sends each frame's memory and presses the answer as it comes, before the next frame
+// when the worker is quick; a frame that comes while a decision is still running waits, the newest only, and goes as
+// the answer comes (stats.busy counts them).
+let botW = null, botBusy = null, botSeq = 0, botNext = null;
+function botSend(m, team) {
+  botBusy = { id: ++botSeq, t: performance.now(), team };
+  botW.postMessage(Object.assign(m, { type: "step", id: botSeq }), [m.block]);
+}
+function loadBot() {
+  const files = [["bot.py", BOT_PY], ["webbot.py", "webbot.py"], ...(system === SNES ? SNES_PY : GEN_PY).map(f => [f.split("/").pop(), f])]
+    .map(([n, f]) => [n, new URL(f, location.href).href]);
+  const once = () => new Promise((ok, bad) => {
+    const w = new Worker("bot_worker.js", { type: "module" });
+    w.onmessage = ev => {
+      const m = ev.data;
+      if (m.type === "ready") { w.onmessage = botMessage; ok(w); }
+      else if (m.type === "fail") { w.terminate(); bad(new Error(m.error)); }
+    };
+    w.onerror = e => { w.terminate(); bad(new Error(e.message || "the bot's worker didn't start")); };
+    w.postMessage({ type: "init", pyodide: PYODIDE, files });
+  });
+  return (async () => {                         // the CDN now and then drops a request: three tries
+    for (let i = 0; ; i++) {
+      try { botW = await once(); break; }
+      catch (e) { if (i === 2) throw e; await new Promise(r => setTimeout(r, 2000)); }
+    }
+    pyStep = true;
+    pySkill = text => botW.postMessage({ type: "skill", text });           // bot.py SKILL112: the sliders
+    applySkill();
+  })();
 }
 
 // ---------- the skill sliders (the goalie's on both systems, the CB check's GENS only; 2026-12-12, the user: sliders for the goalie control and the CB checks) ----------
@@ -558,8 +577,9 @@ const GEN = {
   keys: "arrows, A / S / D = Genesis A / B / C, Enter = Start (gamepad X / A / B)",
   ready: "in Game Setup set Players to One - Home or One - Visitor, pick the teams and start the game",
   noTeam: "no team for controller 2 yet (Game Setup, Players: One - Home or One - Visitor)",
-  step: (team, version) => pyStep(heap().slice(ram + 0xB000, ram + 0xB900), team, version, rw(0xC6DA), rw(0xCA3E), rw(0xC2F2)),     // the score; BA_PS_flags (a penalty shot under way: bot.py's PENSHOT)
-  reset: () => { if (pyReset) pyReset(); },
+  step: (team, version) => ({ snes: false, block: heap().slice(ram + 0xB000, ram + 0xB900).buffer, team, version,
+                               hg: rw(0xC6DA), ag: rw(0xCA3E), ps: rw(0xC2F2) }),     // the score; BA_PS_flags (a penalty shot under way: bot.py's PENSHOT)
+  reset: () => { if (botW) botW.postMessage({ type: "reset" }); botBusy = botNext = null; },
 };
 const SNES = {
   name: "SNES", core: "snes", findRam: () => findRamSnes(), inPlay: () => inPlaySnes(), assignBot: () => assignBotSnes(),
@@ -571,9 +591,9 @@ const SNES = {
   step: (team, version) => {                    // work RAM $0000-$1FFF, on SA-1 builds $0100-$1FFF from BW-RAM
     const b = heap().slice(ram, ram + 0x2000);
     if (bw !== null) b.set(heap().subarray(bw + 0x6100, bw + 0x8000), 0x100);
-    return pyStepSnes(b, team, version);
+    return { snes: true, block: b.buffer, team, version };
   },
-  reset: () => { if (pyResetSnes) pyResetSnes(); },
+  reset: () => { if (botW) botW.postMessage({ type: "reset" }); botBusy = botNext = null; },
 };
 let system = GEN;
 
@@ -946,30 +966,41 @@ function tick() {
     if (held.size) press([]);
     note = team === undefined ? "waiting: " + system.noTeam : "waiting: not in play";
   } else {
-    const t0 = performance.now();
-    let out;
-    try { out = system.step(team, version); botErrRun = 0; }
-    catch (e) {
-      // one bad frame must not end the bot for the rest of a game: let go, start a fresh bot, go on; only an error on
-      // 30 frames running stops it
-      stats.error = String(e); stats.errors = (stats.errors || 0) + 1; press([]);
-      console.error("bot error", e);
-      try { system.reset(); } catch (e2) {}
-      if (++botErrRun >= 30) { say("The bot stopped after repeated errors (reload the page to start it again): " + e, true); pyStep = null; }
-      return;
-    }
-    const ms = performance.now() - t0;
-    stats.steps++; stats.stepMs += ms;
-    stats.buttons = out;
-    press(out ? out.split(" ") : []);
+    const m = system.step(team, version);
+    if (botBusy !== null && performance.now() - botBusy.t < 1000) { stats.busy++; botNext = { m, team }; }   // still deciding: this frame waits (the newest only)
+    else { botNext = null; botSend(m, team); }
     note = "playing " + (team === 0 ? "Home" : "Away") + " on controller 2" + (system === SNES ? " (SNES)" : "");
   }
   const now = performance.now();
   if (note !== waiting || now - lastShown > 1000) {
     waiting = note; lastShown = now;
     const avg = stats.steps ? (stats.stepMs / stats.steps).toFixed(2) : "-";
-    say(`${botName(version)}: ${note}. (${avg} ms a decision; ${stats.missed} frames missed of ${stats.frames + stats.missed}${stats.errors ? "; " + stats.errors + " bot errors, restarted" : ""})`);
+    say(`${botName(version)}: ${note}. (${avg} ms a decision; ${stats.missed} frames missed of ${stats.frames + stats.missed}${stats.busy ? "; " + stats.busy + " waited for the bot" : ""}${stats.errors ? "; " + stats.errors + " bot errors, restarted" : ""})`);
   }
+}
+
+// the worker's answer: pressed at once, if play is still on for the same side (a late answer after the whistle or a
+// reset is dropped)
+function botMessage(ev) {
+  const m = ev.data;
+  if (botBusy === null || m.id !== botBusy.id) return;
+  const team = botBusy.team;
+  botBusy = null;
+  if (botNext !== null) { const n = botNext; botNext = null; botSend(n.m, n.team); }   // the frame that waited
+  if (m.type === "err") {
+    // one bad frame must not end the bot for the rest of a game: let go, start a fresh bot, go on; only an error on
+    // 30 frames running stops it
+    stats.error = m.error; stats.errors = (stats.errors || 0) + 1; press([]);
+    console.error("bot error", m.error);
+    try { system.reset(); } catch (e2) {}
+    if (++botErrRun >= 30) { say("The bot stopped after repeated errors (reload the page to start it again): " + m.error, true); pyStep = null; }
+    return;
+  }
+  botErrRun = 0;
+  stats.steps++; stats.stepMs += m.ms;
+  stats.buttons = m.out;
+  if (replay.on || ram === null || !system.inPlay() || { 1: 0, 2: 1 }[rw(system.cont[1])] !== team) return;
+  press(m.out ? m.out.split(" ") : []);
 }
 
 async function onGameStart() {
@@ -1024,18 +1055,7 @@ function start(name, buf) {
   $("romlabel").title = "Another ROM, Genesis or SNES: the page restarts itself with it (the game in progress is lost)";
   $("gamewrap").style.display = "block";
   say("Loading the emulator and the bot (about 15 MB the first time)…");
-  const script = src => new Promise((ok, bad) => {
-    const py = document.createElement("script");
-    py.src = src; py.onload = ok; py.onerror = () => { py.remove(); bad(new Error("Pyodide didn't load")); };
-    document.head.appendChild(py);
-  });
-  botReady = (async () => {                     // the CDN now and then drops a request: three tries
-    for (let i = 0; ; i++) {
-      try { await script(PYODIDE + "pyodide.js" + (i ? "?retry=" + i : "")); break; }
-      catch (e) { if (i === 2) throw e; await new Promise(r => setTimeout(r, 2000)); }
-    }
-    await loadBot();
-  })();
+  botReady = loadBot();
   // the core runs a frame in each animation-frame callback (Emscripten's main loop): the bot decides right after it,
   // so its buttons are in for the next frame (the timer below only catches what this misses)
   const raf = window.requestAnimationFrame.bind(window);

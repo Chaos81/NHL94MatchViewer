@@ -2783,6 +2783,15 @@ bullet below).
 - Buttons go in through EmulatorJS's `gameManager.simulateInput(1, index, 1/0)` (RetroPad: Genesis A = Y 1, B = B 0,
   C = A 8, Up 4, Down 5, Left 6, Right 7). The bot decides right after each emulated frame: the page wraps
   `requestAnimationFrame`, which Emscripten's main loop runs the core from (a 2 ms timer alone missed 9.5% of frames).
+- The bot in a web worker (2026-12-15, a player on iOS: the page ran at half speed where other sites' emulators ran
+  full speed): the decision had run in the page right after each emulated frame, in the same animation frame, and on a
+  phone the two took longer than a frame. `play_bot/bot_worker.js` now runs webbot.py / bot.py in its own Pyodide; the
+  page sends each frame's memory and presses the answer as it arrives, which on a computer is before the next frame
+  (the same timing as before: 0.3-0.6 ms a decision); a frame that comes while a decision is still out waits, the
+  newest only, and goes when the answer comes (the status line's "waited for the bot", about 3% of frames on this
+  computer). A late answer after play stops or the side changes is dropped. Checks passed: webbot_check.mjs (also with
+  `NHL94_THROTTLE=6`, the page's CPU slowed through DevTools: the old page kept full speed there too, at 2.7 ms a
+  decision, so a desktop doesn't show the phone's slowdown), webbot_check_snes.mjs, webbot_record.mjs.
 - Test: `python tests/webbot_serve.py ROM` (the repo on localhost:8094, the ROM at /test_rom.bin), then
   `node tests/webbot_check.mjs [SECONDS]` (headless Edge with its own profile through the DevTools protocol: START on
   controller 1 to play, cont2team set to the visitors in the page's own emulator, the bot watched). First run

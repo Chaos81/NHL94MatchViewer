@@ -42,6 +42,8 @@ try {
   await new Promise(ok => ws.addEventListener("open", ok));
   ws.addEventListener("message", m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } });
   await send("Runtime.enable");
+  // NHL94_THROTTLE=N: the CPU slowed N times (DevTools' throttling: the page's main thread), a slow phone's play
+  if (+process.env.NHL94_THROTTLE > 1) await send("Emulation.setCPUThrottlingRate", { rate: +process.env.NHL94_THROTTLE });
 
   // 1. the emulator and the RAM search
   const t0 = Date.now();
