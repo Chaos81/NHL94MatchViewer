@@ -14071,3 +14071,12 @@ tiles. Builds: nhl94_matchup_fade (both), nhl94_matchup, nhl94_fade, CDL12_match
   (8 with the line-change box), the drop on the same frame or 1 sooner, the clock's first tick the same time after it,
   the same song picked (SongNum $D6C8) within a frame; no hangs in 40 stoppages. Not played: a face-off after an
   instant replay or another game's highlight.
+- Second builds (the copy to colour RAM only when colour RAM isn't all black, read back after the vblank wait):
+  `first` mode, each ROM from its own power-on, every frame's brightness, palcount and colour RAM (Genesis Plus GX's
+  state). Colour RAM is all black at the first draw on every ROM, yet all three builds still light the screen in one
+  frame. The read ($00000020 to $C00004, 64 words ORed from $C00000) isn't masked: a CRAM read gives the colour in bits
+  $0EEE and the other bits from the VDP's FIFO (Genesis Plus GX as the console), so the OR is never 0. A scratch copy
+  with andi.w #$0EEE,d1 before the test (a jump into the free bytes after the routine) fades in over 19 frames as
+  retail does, on nhl94_matchup and CDL12_matchup_fade; its later pages are frame for frame the new builds'.
+  Pages by the timer and by hand, START into the game and the face-off fade (goal, whistle, icing, penalty, period
+  start) on the new fade builds: as in the first trial.

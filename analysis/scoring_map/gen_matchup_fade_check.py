@@ -15,6 +15,7 @@ and fadehold mods; NOSE4Web's own code): nhl94_matchup_fade (both), nhl94_matchu
   cycle ROM OUT EVERY PRESSES [A|C]   the pages turned by hand, a press every EVERY frames: wrong / blank frames, then
         into the game
   leave ROM OUT AT ...   START pressed AT frames into the matchup screen: the game starts?
+  first ROM OUT   the matchup screen's first fade-in from power-on: brightness, palcount, colour RAM lit words
   base ROM OUT   a live state from the ROM's own power-on (OUT/base.state)
   fade ROM OUT BASE CASES [--lines]   face-offs from a live state (BASE): CASES of goal, oop, hold, whistle, icing,
         offside, penalty, period (the clock at 2 s, START at the intermission screens); from the face-off's blackout to
@@ -375,6 +376,40 @@ def fade(rom, out, base, case, lines=False, ring=500):
     print(json.dumps(res))
 
 
+def first(rom, out, frames=110):
+    """The matchup screen's first draw and fade-in, from the ROM's own power-on: each frame after START, the screen's
+    brightness, palcount ($FFBD26) and the colour RAM words that aren't black (Genesis Plus GX's state, VRAM_AT +
+    $10000): is colour RAM all black when the pictures are first drawn, and does the screen fade in?"""
+    import menu_shots as M
+    from goal_frames import grab
+    from gen_score_logo_check import VRAM_AT
+    from PIL import ImageStat
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    e = M.emulator(rom)
+    M.play(e, "w900 START w120 START w120 w60", out)
+    e.run(4, hold=["START"])
+    rows = []
+    for f in range(frames):
+        e.want_frame = True
+        e.run(1)
+        e.want_frame = False
+        img = grab(e)
+        st = e.serialize()
+        cram = [st[VRAM_AT + 0x10000 + 2 * i] | st[VRAM_AT + 0x10001 + 2 * i] << 8 for i in range(64)]
+        pc = e.w(0xBD26)
+        rows.append((f + 4, round(sum(ImageStat.Stat(img).mean) / 3, 1), pc - 0x10000 if pc & 0x8000 else pc,
+                     sum(1 for c in cram if c & 0xEEE)))
+    dark = next((k for k, r in enumerate(rows) if r[1] == 0), None)          # the last screen faded out
+    lit = [r for r in rows[dark:] if r[1] > 0] if dark is not None else []
+    v0 = lit[0][0] if lit else None
+    top = max(r[1] for r in lit) if lit else 0
+    full = next((r[0] for r in lit if r[1] >= top - 1), None)
+    print(json.dumps(dict(rom=Path(rom).name, first_lit=v0, full=full, fade_frames=None if v0 is None else full - v0,
+                          cram_before_lit=[r[3] for r in rows if v0 and r[0] < v0][-12:],
+                          series=[r for r in rows if v0 and v0 - 6 <= r[0] <= (full or 0) + 2])))
+
+
 def main():
     a = sys.argv[1:]
     if a[0] == "matchup":
@@ -384,6 +419,8 @@ def main():
     elif a[0] == "leave":
         for at in a[3:]:
             leave(a[1], a[2], int(at))
+    elif a[0] == "first":
+        first(a[1], a[2])
     elif a[0] == "base":
         make_base(a[1], a[2])
     elif a[0] == "fade":
