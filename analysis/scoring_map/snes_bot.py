@@ -296,7 +296,7 @@ class _Score:
 class SnesBot(bot.Bot):
     def __init__(self, team=0, version=None, lane=True, ot_aim=True, careful=True, sdeke=True, patient=False, aim_hold=True,
                  home=False, pass_hold=False, safe=False, keep=(), cutin=False, forehand=True, plays=False, nn=True, nn_cfg=None,
-                 gk=True, gk_cfg=None, otp=True, otp_cfg=None, chase=False, evade=False):       # otp: SNES Bot 8 (2026-12-13, the user's choice; 48 pairs against SNES Bot 7: +0.12 +- 0.21 goals a game, one-timer pass shots 12.5 against 3.1)       # gk: SNES Bot 7 (2026-12-12; 12 pairs against SNES Bot 6 on manual goalies: +3.12 +- 0.61 goals a game)       # forehand: SNES Bot 5; nn: SNES Bot 6 (2026-12-12)
+                 gk=True, gk_cfg=None, otp=True, otp_cfg=None, chase=True, evade=True):       # otp: SNES Bot 8 (2026-12-13, the user's choice; 48 pairs against SNES Bot 7: +0.12 +- 0.21 goals a game, one-timer pass shots 12.5 against 3.1)       # gk: SNES Bot 7 (2026-12-12; 12 pairs against SNES Bot 6 on manual goalies: +3.12 +- 0.61 goals a game)       # forehand: SNES Bot 5; nn: SNES Bot 6 (2026-12-12)
         # SNES Bot 4 (2026-12-11, the user): the gated deke (SDEKE) and the aim held through the release (AIM_HOLD) on
         super().__init__(team, version or bot.SNES_VERSION)     # (bot.DEFAULT_VERSION, the Genesis's, until 2026-12-13: snes_bot_live.py gave none)
         self.held = {}                           # button -> frames held (>0) or released (<0)
@@ -304,6 +304,9 @@ class SnesBot(bot.Bot):
         # chase (2026-12-15, a trial; the user after SNES Bot 4: "it should use the burst / check button more to win loose
         # pucks it has a good chance at"): the Genesis bot's CHASE116, the burst while a loose puck is over 35 off and
         # the skater already moving at it, every 30 frames (Genesis C: the SNES's A)
+        # SNES Bot 9 (2026-12-16, the user: "Keep both SNES changes"): chase and evade on by default; 48 / 96 pairs
+        # against SNES Bot 8 showed no goal difference (-0.04 +- 0.21, -0.03 +- 0.16), evade 1.7 fewer pucks lost a game.
+        # chase=0,evade=0 is SNES Bot 8
         self.chase116 = bool(chase)
         # evade (2026-12-15, a trial; the user after SNES Bot 4: "no self-preservation ... doesn't avoid oncoming
         # defenders"): bot.py's EVADE119, the carrier steps square to an oncoming checker's line
