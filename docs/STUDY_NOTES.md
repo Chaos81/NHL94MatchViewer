@@ -13969,8 +13969,10 @@ the game watch now logs Blocked Shots' counts and every clearing of sf2shot with
   and a SAVE on the map; over all 360 shots on both builds the map's SAVE + GOAL equals Game Stats' change exactly. (The
   nhl94 build's scripted moment let in 132 goals where retail let in 2-ish: its play before the moment differs, so its
   goalie probably stood elsewhere; the 18 natural games scored normally. Not looked into further.)
-- **Blocks:** every Blocked Shots count (NHL 94: 34 in 18 games; '95: 13; SNES: 6) came with the shot flag cleared
-  by a skater's body and the entry made BLOCK in the same frame or the next; every BLOCK entry had a count. Stick or
+- **Blocks:** Blocked Shots' totals agree with the map's BLOCK entries in every game (NHL 94: 46 counts in 18 games;
+  '95: 13 in 4; SNES: 6 in 2; paired as below). In the games with the shot flag logged (NHL 94 the last 11, '95 and
+  SNES all) every count came with the flag cleared by a skater's body and the entry made BLOCK in the same frame or
+  the next, and every BLOCK entry had a count. Stick or
   catch stops by an opposing skater (NHL 94: 4 in 9 games with the touch logged; '95: 4) and teammates' touches stayed
   MISS. **The map's BLOCK for a team counts that team's shots that were blocked; Game Stats' Blocked Shots for a team
   counts the blocks its own players made**, so each team's BLOCK equals the *other* team's Blocked Shots in every game
