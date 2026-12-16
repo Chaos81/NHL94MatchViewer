@@ -13939,3 +13939,11 @@ W18_shotmap_qr (A6AAF258), W18p_shotmap_qr (4603D3B0); `gen95_shot_map_check.py`
 - New games: after a reset the log (3) stays until the new game's StartGame empties it; 0 at its first frame of play.
   Exit Game from the end menu (INFO line 0) went to Game Setup and froze there (work RAM unchanged from 150 frames
   on) in this harness on unchanged retail and W18 as well, so the way to a second game was the reset.
+- **Recheck builds** (NHL_95_shotmap 06CF8B54, W18_shotmap_qr D8618AA1; the last view now the highest of min(gsp, 3)
+  and every entry's period + 1; nothing else changed, the code 2 bytes longer): four games (retail and W18 QR, each
+  also into overtime) the same as before against Game Stats and places. Pausing in play first takes hold after the
+  period's first shot (145-587 frames of play), so "before" was seen naturally in period 1 (All only), period 2
+  (All, 1st) and overtime (no OT view), and for period 3 with that shot taken off the count in the paused state
+  (views 0-2; with it 0-3). After each period's first shot its view appears with that period's marks; overtime's
+  with its first shot. Leaving and the screen as before; resumed play differs from a plain pause only by the
+  pause's length, as before. `menu` now records the log at the moment the pause takes hold.

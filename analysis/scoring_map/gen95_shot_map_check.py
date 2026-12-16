@@ -11,7 +11,7 @@ visitors, bits 3-4 period); emptied by StartGame ($9BF2). The screen: the last l
         regulation period's clock set to 2 s and the score kept 0-0, so overtime), the pads off while the clock runs;
         every frame the log watched (each new entry with every record's X / Y / pflags, each change of kind, the count
         going back); states: pN_mid (in play halfway through a period, N 1-3, 4 overtime), pN_start (the first frames of
-        play of a period), end (the end menu standing; on the after-game QR builds the code first, left with pad 1's A).
+        play of a period), pN_shot (just after the period's first note), end (the end menu standing; on the after-game QR builds the code first, left with pad 1's A).
         OUT/log.json
   report OUT ...   entries against the shooter's place through the map's rule, the team bit, the period bits, entries
         noted with the clock stopped, and saves + goals and goals against Game Stats
@@ -135,6 +135,11 @@ def play_game(e, out, mode, log, prefix="", short=False, stop_at=None):
             if f"p{g + 1}_start" not in saved and c < period_clock[g]:
                 (out / f"{prefix}p{g + 1}_start.state").write_bytes(e.serialize())
                 saved.add(f"p{g + 1}_start")
+            n_log = e.w(LOG)
+            if f"p{g + 1}_shot" not in saved and 0 < n_log <= MAXSHOTS and \
+                    (e.b(LOG + 0x13 + 4 * (n_log - 1)) >> 3) & 3 == min(g, 3) and f"p{g + 1}_start" in saved:
+                (out / f"{prefix}p{g + 1}_shot.state").write_bytes(e.serialize())   # just after the period's first note
+                saved.add(f"p{g + 1}_shot")
             if f"p{g + 1}_mid" not in saved and c <= period_clock[g] // 2 and period_clock[g] > 20:
                 (out / f"{prefix}p{g + 1}_mid.state").write_bytes(e.serialize())
                 saved.add(f"p{g + 1}_mid")
@@ -341,6 +346,8 @@ def menu(rom, out, name):
     playing = in_play(e)
     res = dict(state=name, gsp=e.w(GSP), clock=e.w(CLOCK), log_n=e.w(LOG), from_play=playing)
     res["menu_opened"] = to_menu(e) if playing else True
+    n, ent = entries(e)                                 # the log as the map will see it (play runs until the pause)
+    res["paused_at"] = dict(gsp=e.w(GSP), clock=e.w(CLOCK), log_n=n, periods=sorted({(k >> 3) & 3 for _, _, k in ent}))
     at_pause = e.serialize()
     res["stats_tab"] = tab_items(e, 1)
     last = res["stats_tab"][-1]
