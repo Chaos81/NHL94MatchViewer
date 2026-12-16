@@ -3,7 +3,10 @@
 # silent sound device, and bot_net.py serving. Tested 2026-12-16 in WSL Ubuntu 24.04 against a Windows player.
 #
 #   netplay_linux.sh setup DIR          download RetroArch 1.17.0, build the core, write DIR/ra/retroarch.cfg
-#   netplay_linux.sh serve DIR ROM [VERSION]   start the sound device, then bot_net.py serve (it starts RetroArch)
+#   netplay_linux.sh bundle DIR OUT.tar.gz   DIR's RetroArch and core with the bot's code: all a cloud host needs
+#   netplay_linux.sh serve DIR ROM [VERSION]   start the sound device, then bot_net.py serve (it starts RetroArch);
+#       from a bundle unpacked at DIR, DIR/repo/analysis/scoring_map/netplay_linux.sh serve DIR ROM
+#   Environment: NHL94_NET_PORT (55435), NHL94_NET_PASSWORD (a session's netplay password; none if unset).
 #
 # Why each piece (BOT_PLAN "Playing the bot online", STUDY_NOTES "Netplay rewinds"):
 # - Genesis Plus GX declares its save states platform-dependent (RETRO_SERIALIZATION_QUIRK_PLATFORM_DEPENDENT), and
@@ -23,32 +26,9 @@ CORE_COMMIT="ed5c591"
 PORT="${NHL94_NET_PORT:-55435}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-setup() {
+write_cfg() {
     local dir="$1"
-    mkdir -p "$dir/ra/cores" "$dir/ra/info" "$dir/ra/logs" "$dir/pulse"
-    cd "$dir"
-    echo "== RetroArch 1.17.0"
-    [ -f RetroArch.7z ] || curl -sSfL -o RetroArch.7z "$RA_URL"
-    7z x -y RetroArch.7z "RetroArch-Linux-x86_64/RetroArch-Linux-x86_64.AppImage" > /dev/null
-    (cd RetroArch-Linux-x86_64 && chmod +x RetroArch-Linux-x86_64.AppImage &&
-        ./RetroArch-Linux-x86_64.AppImage --appimage-extract > /dev/null)
-    echo "== Genesis Plus GX $CORE_COMMIT, cross-platform netplay"
-    [ -d Genesis-Plus-GX ] || git clone -q "$CORE_REPO"
-    (cd Genesis-Plus-GX && git checkout -q "$CORE_COMMIT" && git checkout -q -- libretro/libretro.c &&
-        sed -i 's/uint64_t serialization_quirks = RETRO_SERIALIZATION_QUIRK_PLATFORM_DEPENDENT;/uint64_t serialization_quirks = 0;/' libretro/libretro.c &&
-        grep -q "serialization_quirks = 0;" libretro/libretro.c &&
-        make -f Makefile.libretro -j"$(nproc)" > "$dir/core_build.log" 2>&1)
-    cp Genesis-Plus-GX/genesis_plus_gx_libretro.so ra/cores/
-    cat > ra/info/genesis_plus_gx_libretro.info <<'EOF'
-display_name = "Sega - MS/GG/MD/CD (Genesis Plus GX)"
-corename = "Genesis Plus GX"
-display_version = "v1.7.4"
-savestate = "true"
-savestate_features = "deterministic"
-supported_extensions = "mdx|md|smd|gen|bin|cue|iso|chd|bms|sms|gg|sg|68k|sgd|m3u"
-EOF
-    echo "== retroarch.cfg"
-    cat > ra/retroarch.cfg <<EOF
+    cat > "$dir/ra/retroarch.cfg" <<EOF
 video_driver = "null"
 menu_driver = "null"
 input_driver = "null"
@@ -76,6 +56,8 @@ netplay_use_mitm_server = "false"
 netplay_nat_traversal = "false"
 netplay_ip_port = "$PORT"
 netplay_nickname = "NHL94 Bot"
+netplay_password = "${NHL94_NET_PASSWORD:-}"
+netplay_spectate_password = "${NHL94_NET_PASSWORD:-}"
 netplay_input_latency_frames_min = "0"
 netplay_input_latency_frames_range = "0"
 network_cmd_enable = "true"
@@ -85,11 +67,57 @@ network_remote_base_port = "55410"
 network_remote_enable_user_p1 = "true"
 cheevos_enable = "false"
 EOF
+}
+
+setup() {
+    local dir="$1"
+    mkdir -p "$dir/ra/cores" "$dir/ra/info" "$dir/ra/logs" "$dir/pulse"
+    cd "$dir"
+    echo "== RetroArch 1.17.0"
+    [ -f RetroArch.7z ] || curl -sSfL -o RetroArch.7z "$RA_URL"
+    7z x -y RetroArch.7z "RetroArch-Linux-x86_64/RetroArch-Linux-x86_64.AppImage" > /dev/null
+    (cd RetroArch-Linux-x86_64 && chmod +x RetroArch-Linux-x86_64.AppImage &&
+        ./RetroArch-Linux-x86_64.AppImage --appimage-extract > /dev/null)
+    echo "== Genesis Plus GX $CORE_COMMIT, cross-platform netplay"
+    [ -d Genesis-Plus-GX ] || git clone -q "$CORE_REPO"
+    (cd Genesis-Plus-GX && git checkout -q "$CORE_COMMIT" && git checkout -q -- libretro/libretro.c &&
+        sed -i 's/uint64_t serialization_quirks = RETRO_SERIALIZATION_QUIRK_PLATFORM_DEPENDENT;/uint64_t serialization_quirks = 0;/' libretro/libretro.c &&
+        grep -q "serialization_quirks = 0;" libretro/libretro.c &&
+        make -f Makefile.libretro -j"$(nproc)" > "$dir/core_build.log" 2>&1)
+    cp Genesis-Plus-GX/genesis_plus_gx_libretro.so ra/cores/
+    cat > ra/info/genesis_plus_gx_libretro.info <<'EOF'
+display_name = "Sega - MS/GG/MD/CD (Genesis Plus GX)"
+corename = "Genesis Plus GX"
+display_version = "v1.7.4"
+savestate = "true"
+savestate_features = "deterministic"
+supported_extensions = "mdx|md|smd|gen|bin|cue|iso|chd|bms|sms|gg|sg|68k|sgd|m3u"
+EOF
+    write_cfg "$dir"
     echo "ready: $dir"
+}
+
+bundle() {
+    # packed straight from where the files are (nothing copied or deleted); the repo's commit beside OUT
+    local dir="$1" out="$2" repo
+    repo="$(cd "$HERE/../.." && pwd)"
+    local bot=()
+    for f in bot.py bot_live.py bot_net.py netplay_linux.sh gen_play_frames.json gen_ot_passes.json gen_ea_frames.json; do
+        bot+=("analysis/scoring_map/$f")
+    done
+    tar -czf "$out" \
+        -C "$dir" RetroArch-Linux-x86_64/squashfs-root ra/cores/genesis_plus_gx_libretro.so \
+            ra/info/genesis_plus_gx_libretro.info \
+        -C "$repo" --transform 's,^analysis/,repo/analysis/,;s,^tools/,repo/tools/,' "${bot[@]}" \
+            $(cd "$repo" && ls tools/systems/*.py)
+    git -C "$repo" rev-parse --short HEAD > "$out.commit" 2>/dev/null || true
+    echo "bundle: $out ($(du -h "$out" | cut -f1)), commit $(cat "$out.commit" 2>/dev/null)"
 }
 
 serve() {
     local dir="$1" rom="$2" version="${3:-}"
+    mkdir -p "$dir/ra/logs" "$dir/pulse"
+    write_cfg "$dir"
     unset PULSE_SERVER DISPLAY WAYLAND_DISPLAY
     export PULSE_RUNTIME_PATH="$dir/pulse"
     pactl info > /dev/null 2>&1 ||
@@ -102,6 +130,7 @@ serve() {
 
 case "${1:-}" in
     setup) setup "$(realpath -m "$2")" ;;
+    bundle) bundle "$(realpath "$2")" "$(realpath -m "$3")" ;;
     serve) serve "$(realpath -m "$2")" "$(realpath "$3")" "${4:-}" ;;
-    *) sed -n '2,8p' "$0"; exit 1 ;;
+    *) sed -n '2,11p' "$0"; exit 1 ;;
 esac

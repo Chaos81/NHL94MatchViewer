@@ -415,3 +415,7 @@ setup DIR` / `serve DIR ROM`):
   the player rejoins a fresh game; the Discord message should say so.
 - Players: the host's netplay port is the only one to open (TCP; the UDP one is LAN discovery). The command and
   network-controller ports listen on every address, so the firewall (security group) must allow nothing else.
+- The cloud bundle: `netplay_linux.sh bundle DIR OUT.tar.gz` packs RetroArch, the core and the bot's code (11 MB);
+  unpacked anywhere, `repo/analysis/scoring_map/netplay_linux.sh serve DIR ROM` hosts with a session password
+  (NHL94_NET_PASSWORD) and port (NHL94_NET_PORT, 55435). On a bare Ubuntu 24.04 server RetroArch needs pulseaudio,
+  libasound2t64, libgl1, libegl1, libgbm1, libdrm2, libfontconfig1, libx11-6, libx11-xcb1 and libjack-jackd2-0.
