@@ -27,6 +27,17 @@ WINDOW, SEEDS, COOL, LINE = 300, 4, 200, 178
 R = lambda k: 0xB04A + k * 0x80   # noqa: E731
 # a variant: the Home bot's settings changed from the moment on
 VARIANTS = {
+    # trial 118 (2026-12-15): on a shot at our net, the goalie into its line; C as it arrives
+    # (the shot's speed toward the net, not its speed: shots across from the side come in at 1.7-3.5 a frame)
+    "goalie into the shot's line": {"gk_cfg": {"shot_line": True, "sl_speed": 1.2}},
+    "shot's line and C as it arrives": {"gk_cfg": {"shot_line": True, "sl_speed": 1.2, "sl_c": 6}},
+    "C as it arrives": {"gk_cfg": {"sl_speed": 1.2, "sl_c": 6}},
+    "shot's line, fast shots only": {"gk_cfg": {"shot_line": True, "sl_speed": 2.0}},
+    # trial 117 (2026-12-15): in goal while their pass crosses our zone, the goalie on the line to the receiver
+    "goalie to the receiver": {"gk_cfg": {"pass_lead": 1.0}},
+    "goalie halfway to the receiver": {"gk_cfg": {"pass_lead": 0.5}},
+    "goalie to the receiver, 8 out": {"gk_cfg": {"pass_lead": 1.0, "pl_depth": 8.0}},
+    "goalie to the receiver, slower passes": {"gk_cfg": {"pass_lead": 1.0, "pl_speed": 1.2}},
     # 2026-12-14: the goalie as before the near-post rule (following the puck behind the goal line)
     "goalie follows behind the line": {"gk_cfg": {"post_line": None}},
     # the goalie taken against a carrier close in at any heading (the user's side-to-side move: not "coming in")
@@ -110,7 +121,7 @@ def play_out(e, state, seed, home, away):
     last = next((x for x in reversed(away.log) if x["ev"] in ("shot", "strike")), None)
     by = (last.get("kind", "one-timer") if last else "none") if ga else None      # the shot that scored
     me = next((k for k in range(6) if e.b(R(k) + 0x62) & 8), None)
-    ev = Counter(x["ev"] for x in home.log if x["ev"].startswith("def ") or x["ev"] in ("gk take", "cover", "slot hold", "rush back", "switch", "backcheck", "poke", "corner press"))
+    ev = Counter(x["ev"] for x in home.log if x["ev"].startswith("def ") or x["ev"] in ("gk take", "gk pass", "gk shot", "gk save", "cover", "slot hold", "rush back", "switch", "backcheck", "poke", "corner press"))
     return dict(gf=gf, ga=ga, at=at, won=won, pen=e.w(STATS[0] + 6) - pen0,
                 by=by, goalie=me is not None and e.b(R(me) + 0x35) == 0,
                 shots=sum(1 for x in away.log if x["ev"] in ("shot", "strike")),
@@ -242,7 +253,7 @@ def report(runs):
               f"Home's own skater the goalie at the goal: {sum(1 for r in G if r.get('goalie'))} of {len(G)}")
         print("what Home's defence did in a play-out (events a play-out), goal against / none:",
               {k: (round(sum(r["ev"].get(k, 0) for r in G) / max(1, len(G)), 2), round(sum(r["ev"].get(k, 0) for r in B if not r["ga"]) / max(1, len(B) - len(G)), 2))
-               for k in ("gk take", "cover", "slot hold", "rush back", "switch", "backcheck", "poke")})
+               for k in ("gk take", "gk pass", "gk shot", "gk save", "cover", "slot hold", "rush back", "switch", "backcheck", "poke")})
     print("their shots by kind (base):", dict(sum((Counter(r["base"]["kinds"]) for m in M for r in m["rows"]), Counter()).most_common(8)))
 
 

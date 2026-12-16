@@ -296,12 +296,15 @@ class _Score:
 class SnesBot(bot.Bot):
     def __init__(self, team=0, version=None, lane=True, ot_aim=True, careful=True, sdeke=True, patient=False, aim_hold=True,
                  home=False, pass_hold=False, safe=False, keep=(), cutin=False, forehand=True, plays=False, nn=True, nn_cfg=None,
-                 gk=True, gk_cfg=None, otp=True, otp_cfg=None):       # otp: SNES Bot 8 (2026-12-13, the user's choice; 48 pairs against SNES Bot 7: +0.12 +- 0.21 goals a game, one-timer pass shots 12.5 against 3.1)       # gk: SNES Bot 7 (2026-12-12; 12 pairs against SNES Bot 6 on manual goalies: +3.12 +- 0.61 goals a game)       # forehand: SNES Bot 5; nn: SNES Bot 6 (2026-12-12)
+                 gk=True, gk_cfg=None, otp=True, otp_cfg=None, chase=False):       # otp: SNES Bot 8 (2026-12-13, the user's choice; 48 pairs against SNES Bot 7: +0.12 +- 0.21 goals a game, one-timer pass shots 12.5 against 3.1)       # gk: SNES Bot 7 (2026-12-12; 12 pairs against SNES Bot 6 on manual goalies: +3.12 +- 0.61 goals a game)       # forehand: SNES Bot 5; nn: SNES Bot 6 (2026-12-12)
         # SNES Bot 4 (2026-12-11, the user): the gated deke (SDEKE) and the aim held through the release (AIM_HOLD) on
         super().__init__(team, version or bot.SNES_VERSION)     # (bot.DEFAULT_VERSION, the Genesis's, until 2026-12-13: snes_bot_live.py gave none)
         self.held = {}                           # button -> frames held (>0) or released (<0)
         self.open116 = False                     # (the Genesis bot's shot at an open net: not tried on the SNES)
-        self.chase116 = False                    # (the Genesis bot's burst for a loose puck: not tried on the SNES)
+        # chase (2026-12-15, a trial; the user after SNES Bot 4: "it should use the burst / check button more to win loose
+        # pucks it has a good chance at"): the Genesis bot's CHASE116, the burst while a loose puck is over 35 off and
+        # the skater already moving at it, every 30 frames (Genesis C: the SNES's A)
+        self.chase116 = bool(chase)
         # gk (2026-12-12): bot.py's GK112, the bot takes its own goalie against a carrier coming in (manual goalies:
         # X takes him; B, the pass button, gives a skater back). gk_cfg "depth:10+out:100" (snes_bot_vs's options)
         self.gk112 = bool(gk)

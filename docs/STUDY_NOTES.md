@@ -14083,3 +14083,27 @@ tiles. Builds: nhl94_matchup_fade (both), nhl94_matchup, nhl94_fade, CDL12_match
 - Third builds (andi.w #$0EEE,d1 in place): all three fade in over 19 frames as retail, colour RAM black before;
   every whole screen through the pages and into the game identical to the masked scratch copies; the face-off fade on
   both fade builds after all eight stoppages as in the first trial (no frames of anything else, 20-frame fade).
+
+## GENS Bot 114's goalie at passes and shots (trials 117, 118; 2026-12-15)
+
+The overnight defence trial (the user's brief: defend one-timers and the slot). gen_def_rollout.py, the bot against
+itself, each entry over the blue line played out 4 ways (300 frames) by GENS Bot 114 and by each variant on the same
+seeds; goals per 100 entries, + better for the defence.
+
+- Where the goals against come from (1,323 entries over both runs, GENS Bot 114): 11.1-11.6% of entries end in a goal
+  against; of 601 goals, one-timers 280, wrist shots 185, carry-ins followed from people's goals 63; the bot's own
+  skater was the goalie at 253 of them.
+- **Trial 117, the goalie lined up on the receiver** (bot.GK112 "pass_lead": in goal while their pass crosses our zone,
+  on the line to where the receiver will be when the puck reaches him; 674 entries, 24 games): all the way -0.4 +- 0.3,
+  halfway -0.4 +- 0.3, 8 out -1.0 +- 0.4, slower passes too -0.3 +- 0.3; on the 319 entries that ended in a one-timer
+  +0.2, -0.2, -1.2, +0.4 (+- 0.5-0.7). It fires seldom: the bot is in goal when their pass moves about once in ten
+  play-outs.
+- **Trial 118, the goalie into the shot's line** (GK112 "shot_line": a shot coming at our net, by its speed toward the
+  net, 1.2+ a frame (shots across come in at 1.7-3.5 toward the net: a first run at 3.0 fired twice in 24 play-outs and
+  was stopped); the goalie where its path crosses his depth, as the computer goalie slides to the crossing point; "sl_c"
+  C as it arrives, the save move; 649 entries, 24 new games): the line -0.3 +- 0.5, fast shots only -0.2 +- 0.4, C as
+  it arrives -0.8 +- 0.5, both -0.9 +- 0.6. C wins the puck back more (84% against 81%) and cuts their shots by 0.07-0.08
+  an entry, but not goals. On the one-timer entries: +0.6, +0.4, -1.3, +0.1 (+- 0.6-0.8).
+- So with trials 112-116: six placements of the goalie and the skater against the one-timer, none better than 114.
+  Both trials stay in bot.py, off. Against its own attack the bot's defence is as good as placement makes it; what
+  beats it is the attack's one-timer itself.

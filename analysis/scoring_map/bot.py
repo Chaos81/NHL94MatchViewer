@@ -852,6 +852,18 @@ GK112 = {"out": 120, "mid": 70, "in": 0.2, "alone": False, "near": 26, "ahead": 
          # carrier is within pt_zone of the goal line and one of their skaters waits within pt_slot of it, pt_mid of
          # the middle (the one-timer's receiver)
          "stay": 160, "pt_zone": 0, "pt_slot": 100, "pt_mid": 60,
+         # "pass_lead" (0: off; trial 117, 2026-12-15): in goal while their pass crosses our zone, the goalie stands on
+         # the line to where the receiver will be when the puck reaches him, pass_lead of the way from the puck's line
+         # (1: all the way; a goalie on the puck's line doesn't stop one-timers: a third of the goals against came with
+         # the bot in goal). The receiver: the first of theirs within pl_reach of the puck's path, reached within
+         # pl_time frames, within pl_out of our goal line; the puck moving at pl_speed or more
+         "pass_lead": 0, "pl_speed": 2.0, "pl_reach": 24, "pl_time": 45, "pl_out": 140, "pl_depth": None,
+         # "shot_line" (False: off; trial 118, 2026-12-15): a shot coming at our net (the puck loose, moving toward
+         # the goal line at sl_speed or more, crossing it within sl_wide of the middle), the goalie goes where its path
+         # crosses his depth, as the computer goalie slides to the crossing point (GENESIS_GUIDE 12.3), instead of
+         # the net-to-puck line. "sl_c" (0: off): C (a save move: the puck held, no rebound, 12.2) when the shot
+         # will reach him within sl_c frames and passes within sl_reach of him
+         "shot_line": False, "sl_speed": 3.0, "sl_wide": 30, "sl_c": 0, "sl_reach": 15,
          # (16 games of play-outs, 488 entries: staying +0.1 +- 0.4 goals per 100 entries against leaving, the pass
          # threat -0.8 +- 0.5 and +0.2 +- 0.4: nothing; a third of the goals against came with the bot in goal.)
          # "yield" (0: off; a trial): no goalie while one of theirs waits in the slot (COVER113's receiver) and their
@@ -1278,10 +1290,39 @@ class Bot:
                     # a carrier cutting across close in (a player against the bot, 2026-12-13: its goalie does not
                     # stop cross-crease goals): the line to where the puck will be "lead" frames on, not where it is
                     dx += G["lead"] * P[owner]["vx"]
+                lead_rx = None
+                if G.get("pass_lead") and owner is None:
+                    lead_rx = self.pass_target(P, G, ny)
+                    if lead_rx is not None:
+                        if self.frame - getattr(self, "gk_pass_f", -999) > 30:
+                            self.note("gk pass", out=round(abs(ny - lead_rx[1])))
+                        self.gk_pass_f = self.frame
+                        dx += G["pass_lead"] * (lead_rx[0] - pk["x"])
+                        dy += G["pass_lead"] * (lead_rx[1] - pk["y"])
                 L = math.hypot(dx, dy) or 1
                 way = getattr(self, "gk_way", None)
                 d = min(SKILL112[way] if way in ("deep", "far") else G["depth"], L / 2)
+                if lead_rx is not None and G.get("pl_depth") is not None:
+                    d = min(G["pl_depth"], L / 2)
                 tx, ty = d * dx / L, ny + d * dy / L
+                if (G.get("shot_line") or G.get("sl_c")) and owner is None and sn * pk["vy"] >= G["sl_speed"]:
+                    xc = pk["x"] + (ny - pk["y"]) / pk["vy"] * pk["vx"]          # where it crosses our goal line
+                    if abs(xc) <= G["sl_wide"]:
+                        if self.frame - getattr(self, "gk_shot_f", -999) > 30:
+                            self.note("gk shot", x=round(xc))
+                        self.gk_shot_f = self.frame
+                        if G.get("shot_line"):
+                            ty = ny - sn * G["depth"]
+                            tx = pk["x"] + (ty - pk["y"]) / pk["vy"] * pk["vx"]
+                        if G.get("sl_c"):
+                            sp = math.hypot(pk["vx"], pk["vy"])
+                            rx, ry = m["x"] - pk["x"], m["y"] - pk["y"]
+                            t_at = (rx * pk["vx"] + ry * pk["vy"]) / (sp * sp)
+                            if 0 < t_at <= G["sl_c"] and abs(rx * pk["vy"] - ry * pk["vx"]) / sp <= G["sl_reach"] \
+                                    and self.frame - getattr(self, "gk_c_f", -999) > 40:
+                                self.gk_c_f = self.frame
+                                self.note("gk save")
+                                return ["C"]
                 if G.get("post_line") is not None and sn * (ny - pk["y"]) < G["post_line"]:
                     # the puck at or behind our goal line (the user's games of 2026-12-14: a carrier in the corner
                     # behind the line drew the goalie after him, 22-23% of the goalie's samples under the bot behind
@@ -1306,6 +1347,33 @@ class Bot:
                 return None
             return [G["take"]]
         return None
+
+    def pass_target(self, P, G, ny):
+        """Trial 117: where their pass's receiver will be when the puck reaches him (x, y), or None: the first of
+        theirs within pl_reach of the moving puck's path, reached within pl_time frames, within pl_out of our goal
+        line (ny: our net's Y)."""
+        pk = P[PUCK]
+        vx, vy = pk["vx"], pk["vy"]
+        v2 = vx * vx + vy * vy
+        if v2 < G["pl_speed"] ** 2:
+            return None
+        best = None
+        for k in self.theirs:
+            a = P[k]
+            if a["pos"] in (0, 0xFF):
+                continue
+            rx, ry = a["x"] - pk["x"], a["y"] - pk["y"]
+            t = (rx * vx + ry * vy) / v2
+            if not 0 < t <= G["pl_time"]:
+                continue
+            if abs(rx * vy - ry * vx) / math.sqrt(v2) > G["pl_reach"]:
+                continue
+            x, y = a["x"] + t * a["vx"], a["y"] + t * a["vy"]
+            if abs(ny - y) > G["pl_out"]:
+                continue
+            if best is None or t < best[0]:
+                best = (t, x, y)
+        return best and best[1:]
 
     def ps_goalie(self, P, me):
         """The goalie at a penalty shot against us (PENSHOT): on the line from his net's middle to the puck."""
