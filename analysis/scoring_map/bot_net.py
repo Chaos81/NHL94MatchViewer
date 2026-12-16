@@ -9,7 +9,12 @@ the first local test (2026-12-16, the user on their own RetroArch as the client)
   host fell behind and the client ran 6-7 frames ahead of it, at the limit, so every input change of the bot's became a
   7-8 frame rewind on the person's screen (18 a second: skaters jumping, a whistle shown and taken back) and the client
   stalled waiting for it. Paced by its muted sound, the two copies ran level and the client's rewinds were 2 frames deep,
-  ordinary netplay, unseen. A cloud machine needs a sound device for this (a null sink is enough);
+  ordinary netplay, unseen. On Linux (the cloud host) a silent sound device's clock is not the player's: paced at the
+  Genesis's 59.92 the host fell 4-9 frames behind a player whose copy runs at their monitor's 60.27 Hz (1,390-2,442
+  rewinds in 2 minutes); unpaced, the player's copy fast-forwarded. Paced at 60.4 frames a second (video_refresh_rate
+  60.4 with audio sync on a PulseAudio null sink), the host ran 2-9 frames ahead of the player and the player's copy
+  rewound 3 times in 2 minutes: "much, much improved". The host makes the corrections (about 7 a second, unseen);
+  netplay_linux.sh sets this host up;
 - not announced and not relayed (netplay_public_announce, netplay_use_mitm_server, netplay_nat_traversal off), on a port
   of its own: on 55435, the netplay default, a router's forward for the person's own hosting let a stranger's lobby
   spectator in;
@@ -31,6 +36,8 @@ and waits until the person has taken player 1, then rejoins (player 2); from pla
 (player 1, the lowest free port), before the person comes back (player 2).
 
 python bot_net.py RETROARCH_FOLDER [version]   (the folder holding retroarch_bot.exe, retroarch.cfg and logs/)
+python bot_net.py serve RETROARCH_FOLDER RETROARCH CORE ROM [version]   (RetroArch started by this script, then run: on
+    Linux a program may read only its own children's memory (Yama ptrace_scope 1), so the bot starts its host)
 python bot_net.py config SOURCE_CFG OUT_CFG [NETPLAY_PORT]   (the bot's retroarch.cfg made from a RetroArch 1.17 one)
 python bot_net.py rewinds EXE [EXE ...] [seconds]   (netplay rewinds in running Genesis copies, by their frame counter
     $B03E stepping back, how deep, and how many frames apart the copies run: memory read only)"""
@@ -48,8 +55,10 @@ from systems import genesis as GEN  # noqa: E402
 import bot_live as BL  # noqa: E402
 from bot import Bot  # noqa: E402
 
-EXE = "retroarch_bot.exe"
+EXE = os.environ.get("NHL94_NET_EXE", "retroarch_bot.exe" if sys.platform == "win32" else "retroarch")
 DEBUG = os.environ.get("NHL94_NET_DEBUG") == "1"
+# each new frame's wall-clock time, to line the host up with a client (NHL94_NET_FRAMELOG=path)
+FRAMELOG = open(os.environ["NHL94_NET_FRAMELOG"], "w", buffering=1) if os.environ.get("NHL94_NET_FRAMELOG") else None
 RETROPAD = {"B": 0, "Y": 1, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGHT": 7, "A": 8, "X": 9}
 GENESIS = {"A": "Y", "B": "B", "C": "A", "UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT", "START": "START"}
 CONTTEAM = {1: 0xC328, 2: 0xC32A}                       # cont1team / cont2team: 1 Home, 2 Away
@@ -202,10 +211,16 @@ def run(folder, version):
     print(f"attached to {EXE} (pid {emu.pid}); bot version {version}. Ctrl+C stops.", flush=True)
     BL.log_session("start", f"net {version}")
     bot, team, last_frame, waiting = None, None, None, None
+    pace, back = [], [0]
     try:
         while True:
             for line in log.new_lines():
                 said = ports.feed(line)
+                if "netplay_cmd_reset from client" in line.lower():
+                    # RetroArch's host refuses a client's reset and drops the client (2026-12-16, the user pressed
+                    # reset). A person who resets wants a new game: the host resets it, for them to rejoin
+                    cmd.send("RESET")
+                    said = "the person asked for a reset: the host resets the game"
                 print(("  " + said + "   <- " if said else "  log: ") + line.split("] ", 2)[-1][:120], flush=True)
             try:
                 frame = BL.word(emu, BL.FRAME_COUNTER)
@@ -222,7 +237,24 @@ def run(folder, version):
             if frame == last_frame:
                 time.sleep(0.001)
                 continue
+            # the host's pacing: new frames' spacing and the counter's steps back (its own rewinds), every 30 s (real)
+            now = time.perf_counter()
+            step = (frame - last_frame) & 0xFFFF if last_frame is not None else 1
+            if 0 < step < 50:
+                pace.append(now)
+            elif 0xFFFF - 50 < step:
+                back[0] += 1
+            if pace and now - pace[0] > 30:
+                g = sorted(1000 * (b - a) for a, b in zip(pace, pace[1:]))
+                if g:
+                    print(f"host pace: {len(pace) / (now - pace[0]):.1f} new frames a second, gap median "
+                          f"{g[len(g) // 2]:.1f} ms, 95% under {g[-max(1, len(g) // 20)]:.1f} ms, longest {g[-1]:.0f} ms;"
+                          f" its own rewinds {back[0]}", flush=True)
+                pace.clear()
+                back[0] = 0
             last_frame = frame
+            if FRAMELOG:
+                FRAMELOG.write(f"{time.time():.4f} {frame}\n")
             t = None
             if ports.mine in CONTTEAM:
                 t = {1: 0, 2: 1}.get(BL.word(emu, CONTTEAM[ports.mine]))
@@ -262,6 +294,9 @@ BOT_CFG = {
     "network_remote_enable": "true", "network_remote_base_port": "55410", "network_remote_enable_user_p1": "true",
     "audio_enable": "true", "audio_sync": "true", "audio_mute_enable": "true", "audio_volume": "-80.000000",
     "video_vsync": "false", "video_hard_sync": "false", "vrr_runloop_enable": "false", "video_fullscreen": "false",
+    # paced at 60.4 frames a second, just above players' 60 Hz monitors (the user's: 60.27), by its sound: a host slower
+    # than its player falls behind and the bot's inputs reach the player late (STUDY_NOTES "Netplay rewinds")
+    "video_refresh_rate": "60.400000", "audio_max_timing_skew": "0.050000", "audio_rate_control": "true",
     "video_window_save_positions": "true", "video_windowed_position_width": "320",
     "video_windowed_position_height": "240", "video_windowed_position_x": "0", "video_windowed_position_y": "0",
     "menu_driver": "null", "pause_nonactive": "false", "config_save_on_exit": "false",
@@ -333,6 +368,21 @@ def rewinds(exes, seconds):
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
+        return
+    if sys.argv[1] == "serve":
+        import subprocess
+        folder, exe, core, rom = sys.argv[2:6]
+        (Path(folder) / "logs").mkdir(exist_ok=True)
+        (Path(folder) / "logs" / "retroarch.log").write_text("")
+        out = open(Path(folder) / "logs" / "stdout.log", "w")
+        host = subprocess.Popen([exe, "-L", core, rom, "--host", "--config", str(Path(folder) / "retroarch.cfg"),
+                                 "--verbose"], cwd=folder, stdout=out, stderr=subprocess.STDOUT)
+        print(f"started RetroArch (pid {host.pid})", flush=True)
+        try:
+            from bot import DEFAULT_VERSION
+            run(folder, int(sys.argv[6]) if len(sys.argv) > 6 else DEFAULT_VERSION)
+        finally:
+            host.terminate()
         return
     if sys.argv[1] == "config":
         make_config(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)

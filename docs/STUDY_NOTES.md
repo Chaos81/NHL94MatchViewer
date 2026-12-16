@@ -14187,3 +14187,23 @@ input), its size the frames redone.
 - For people's games: the deep rewinds come when one side's RetroArch runs behind and can't catch up (no sound pacing,
   vsync leaving no room, a busy computer), not from the connection alone. Not yet measured between two people; the same
   count on both copies would show which side falls behind.
+
+The Linux host (the same day; the bot's RetroArch in WSL Ubuntu, the user's Windows copy joining; each frame's time
+logged on both sides against one clock, the clocks matched to about 20 ms (real)):
+
+| Host's pacing | Host frames a second | The player's copy | Its rewinds in 2 min (real) | The user |
+|---|---|---|---|---|
+| Silent sound device (PulseAudio null sink) | 59.2 | 3-5 frames ahead | 1,390, mostly 4-8 deep | some jumps |
+| Sync to Exact Content Framerate (59.92) | 59.9 | 7-11 frames ahead | 2,442, mostly 5-10 deep | "terrible" |
+| None | as fast as it can | fast-forwarding to keep up | - | unplayable |
+| The sound device at 60.4 (video_refresh_rate 60.4) | about 60.4 | 2-9 frames behind | 3 | "much, much improved" |
+
+- In netplay the faster copy sets the pace. The player's copy runs at their monitor's rate with sync to the sound
+  (60.27 Hz here: RetroArch stretches the sound to the monitor within audio_max_timing_skew), a little faster than a
+  real Genesis. A host at the Genesis's own rate falls behind, so every input of the bot's reaches the player late and
+  every change of the bot's is a deep rewind on the player's screen. A host a little faster than the player stays
+  ahead: the player's copy gets the bot's inputs before it needs them, and the host does the correcting (about 7
+  rewinds a second, unseen). The bot then sees the player's skater a few frames late; the user noticed no lag in it.
+- For people's games: the side that runs slower is the one whose opponent sees the jumps. Two people at 60 Hz
+  monitors run nearly level; one at a slower rate (a 59.9 Hz screen, sync to exact content framerate, a busy machine)
+  falls behind and their opponent sees them jump. Not yet measured between two people.

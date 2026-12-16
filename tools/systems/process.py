@@ -1,46 +1,55 @@
-"""Reading a running RetroArch's memory, read-only, on Windows: the part every system shares.
+"""Reading a running RetroArch's memory, read-only, on Windows (and on Linux, below): the part every system shares.
 
 Find retroarch.exe and the emulator core loaded in it (a DLL whose name starts with the system's module_prefix), then
 let the system's Attached subclass find the game's RAM in the core's writable data (`find`). Reads go through
 ReadProcessMemory; nothing is ever written.
+
+On Linux (2026-12-16, the netplay bot's cloud host) the same through /proc: the process by its name, the core by its
+mapped file, its writable mappings from /proc/PID/maps, reads from /proc/PID/mem (allowed for a process of the same
+user under the usual ptrace rules).
 """
 import ctypes
-import ctypes.wintypes as wt
+import os
 import struct
+import sys
 
-kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+LINUX = sys.platform != "win32"
+if not LINUX:
+    import ctypes.wintypes as wt
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 PROCESS_VM_READ, PROCESS_QUERY_INFORMATION = 0x0010, 0x0400
-TH32CS_SNAPPROCESS, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32 = 0x2, 0x8, 0x10
-MEM_COMMIT, PAGE_READWRITE, PAGE_WRITECOPY = 0x1000, 0x04, 0x08
+if not LINUX:
+    TH32CS_SNAPPROCESS, TH32CS_SNAPMODULE, TH32CS_SNAPMODULE32 = 0x2, 0x8, 0x10
+    MEM_COMMIT, PAGE_READWRITE, PAGE_WRITECOPY = 0x1000, 0x04, 0x08
 
 
-class PROCESSENTRY32W(ctypes.Structure):
-    _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
-                ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
-                ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
-                ("szExeFile", ctypes.c_wchar * 260)]
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                    ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", wt.DWORD), ("cntThreads", wt.DWORD),
+                    ("th32ParentProcessID", wt.DWORD), ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
+                    ("szExeFile", ctypes.c_wchar * 260)]
 
 
-class MODULEENTRY32W(ctypes.Structure):
-    _fields_ = [("dwSize", wt.DWORD), ("th32ModuleID", wt.DWORD), ("th32ProcessID", wt.DWORD),
-                ("GlblcntUsage", wt.DWORD), ("ProccntUsage", wt.DWORD), ("modBaseAddr", ctypes.c_void_p),
-                ("modBaseSize", wt.DWORD), ("hModule", wt.HMODULE), ("szModule", ctypes.c_wchar * 256),
-                ("szExePath", ctypes.c_wchar * 260)]
+    class MODULEENTRY32W(ctypes.Structure):
+        _fields_ = [("dwSize", wt.DWORD), ("th32ModuleID", wt.DWORD), ("th32ProcessID", wt.DWORD),
+                    ("GlblcntUsage", wt.DWORD), ("ProccntUsage", wt.DWORD), ("modBaseAddr", ctypes.c_void_p),
+                    ("modBaseSize", wt.DWORD), ("hModule", wt.HMODULE), ("szModule", ctypes.c_wchar * 256),
+                    ("szExePath", ctypes.c_wchar * 260)]
 
 
-class MEMORY_BASIC_INFORMATION(ctypes.Structure):
-    _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p), ("AllocationProtect", wt.DWORD),
-                ("PartitionId", wt.WORD), ("RegionSize", ctypes.c_size_t), ("State", wt.DWORD), ("Protect", wt.DWORD),
-                ("Type", wt.DWORD)]
+    class MEMORY_BASIC_INFORMATION(ctypes.Structure):
+        _fields_ = [("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p), ("AllocationProtect", wt.DWORD),
+                    ("PartitionId", wt.WORD), ("RegionSize", ctypes.c_size_t), ("State", wt.DWORD), ("Protect", wt.DWORD),
+                    ("Type", wt.DWORD)]
 
 
-kernel32.CreateToolhelp32Snapshot.restype = wt.HANDLE
-kernel32.OpenProcess.restype = wt.HANDLE
-kernel32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
-kernel32.VirtualQueryEx.argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.POINTER(MEMORY_BASIC_INFORMATION), ctypes.c_size_t]
-kernel32.VirtualQueryEx.restype = ctypes.c_size_t
-INVALID_HANDLE = wt.HANDLE(-1).value
+    kernel32.CreateToolhelp32Snapshot.restype = wt.HANDLE
+    kernel32.OpenProcess.restype = wt.HANDLE
+    kernel32.ReadProcessMemory.argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]
+    kernel32.VirtualQueryEx.argtypes = [wt.HANDLE, ctypes.c_void_p, ctypes.POINTER(MEMORY_BASIC_INFORMATION), ctypes.c_size_t]
+    kernel32.VirtualQueryEx.restype = ctypes.c_size_t
+    INVALID_HANDLE = wt.HANDLE(-1).value
 
 
 def find_process(name="retroarch.exe"):
@@ -87,6 +96,45 @@ def find_module(pid, prefix):
     return None
 
 
+def linux_find_process(name):
+    want = name[:-4] if name.endswith(".exe") else name
+    for d in os.listdir("/proc"):
+        if not d.isdigit():
+            continue
+        try:
+            exe = os.path.basename(os.readlink(f"/proc/{d}/exe"))
+        except OSError:
+            continue
+        if exe in (want, name):
+            return int(d)
+    return None
+
+
+def linux_maps(pid):
+    """(start, end, perms, path) for each mapping of the process."""
+    out = []
+    with open(f"/proc/{pid}/maps") as f:
+        for line in f:
+            parts = line.split(None, 5)
+            a, b = (int(x, 16) for x in parts[0].split("-"))
+            out.append((a, b, parts[1], parts[5].strip() if len(parts) > 5 else ""))
+    return out
+
+
+def linux_find_module(pid, prefix):
+    """(base, size) of the core: from its first mapping to the end of the anonymous mapping after its last one (its
+    zeroed data, where the game's RAM is)."""
+    maps = linux_maps(pid)
+    idx = [k for k, m in enumerate(maps) if os.path.basename(m[3]).lower().startswith(prefix.lower())]
+    if not idx:
+        return None
+    last = idx[-1]
+    end = maps[last][1]
+    if last + 1 < len(maps) and maps[last + 1][3] == "" and maps[last + 1][0] == end:
+        end = maps[last + 1][1]
+    return maps[idx[0]][0], end - maps[idx[0]][0]
+
+
 class Attached:
     """A game's RAM (and cartridge) inside the running core. Subclasses set system and module_prefix and implement
     find(start, end) -> (ram address, rom address) or None, searching the core's module between start and end."""
@@ -100,13 +148,19 @@ class Attached:
     def attach(cls, name="retroarch.exe"):
         """The running emulator with this system's core and a game loaded, or None. (name: the program's file name;
         2026-12-16, the bot's own RetroArch copy as a netplay host, retroarch_bot.exe, so the helper never finds it)"""
-        pid = find_process(name)
+        pid = linux_find_process(name) if LINUX else find_process(name)
         if not pid:
             return None
-        module = find_module(pid, cls.module_prefix)
+        module = linux_find_module(pid, cls.module_prefix) if LINUX else find_module(pid, cls.module_prefix)
         if not module:
             return None
-        handle = kernel32.OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, False, pid)
+        if LINUX:
+            try:
+                handle = open(f"/proc/{pid}/mem", "rb", buffering=0)
+            except OSError:
+                return None
+        else:
+            handle = kernel32.OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, False, pid)
         if not handle:
             return None
         emu = cls(pid, handle)
@@ -119,6 +173,13 @@ class Attached:
 
     def raw(self, address, size):
         """Bytes at a host address in the emulator's process, or None."""
+        if LINUX:
+            try:
+                self.handle.seek(address)
+                data = self.handle.read(size)
+            except (OSError, ValueError, OverflowError):
+                return None
+            return data if data is not None and len(data) == size else None
         buf = ctypes.create_string_buffer(size)
         got = ctypes.c_size_t()
         if not kernel32.ReadProcessMemory(self.handle, ctypes.c_void_p(address), buf, size, ctypes.byref(got)) or got.value != size:
@@ -127,6 +188,13 @@ class Attached:
 
     def writable_regions(self, start, end):
         """(base address, bytes) of each committed, writable region between start and end."""
+        if LINUX:
+            for a, b, perms, _ in linux_maps(self.pid):
+                if a < end and b > start and perms.startswith("rw") and b - a < 0x40000000:
+                    data = self.raw(a, b - a)
+                    if data:
+                        yield a, data
+            return
         mbi, address = MEMORY_BASIC_INFORMATION(), start
         while address < end:
             if not kernel32.VirtualQueryEx(self.handle, ctypes.c_void_p(address), ctypes.byref(mbi), ctypes.sizeof(mbi)):
@@ -151,5 +219,8 @@ class Attached:
 
     def close(self):
         if self.handle:
-            kernel32.CloseHandle(self.handle)
+            if LINUX:
+                self.handle.close()
+            else:
+                kernel32.CloseHandle(self.handle)
             self.handle = None

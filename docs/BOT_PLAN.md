@@ -399,3 +399,19 @@ What the first local test (the user's RetroArch 1.17 as the client, one PC) sett
 
 Next: a cloud package (Linux, a null sound sink, the named ROMs from the user's storage, the ROM checked before the
 address is posted), then ROMs the player attaches (used for that session only, never kept); the SNES bot.
+
+The Linux host (2026-12-16, WSL Ubuntu 24.04 on the user's PC, the user's Windows RetroArch joining; `netplay_linux.sh
+setup DIR` / `serve DIR ROM`):
+- RetroArch 1.17.0 from libretro's buildbot (the AppImage unpacked) and Genesis Plus GX v1.7.4 ed5c591 built from
+  source. The core declares its save states platform-dependent, and RetroArch then refuses Windows against Linux
+  ("This core does not support netplay between different platforms"). The community's core on nhl94online.com allows
+  cross-platform netplay; the same build with that one flag cleared connected to the user's and played with no
+  desync (RetroArch warns that the peer's core version differs). Before the cloud: take the community's own Linux
+  build or its change, so every player's core matches the host's.
+- The host's pace decides the play: paced at 60.4 frames a second (just above players' 60 Hz monitors) the player's
+  copy rewound 3 times in 2 minutes; see STUDY_NOTES "Netplay rewinds". A cloud host needs this whatever its clock.
+- Linux lets a program read only its own children's memory, so `bot_net.py serve` starts RetroArch itself.
+- A player's reset: RetroArch's host refuses a client's reset and drops the client. The bot then resets its host, so
+  the player rejoins a fresh game; the Discord message should say so.
+- Players: the host's netplay port is the only one to open (TCP; the UDP one is LAN discovery). The command and
+  network-controller ports listen on every address, so the firewall (security group) must allow nothing else.

@@ -23,7 +23,6 @@ python bot_live.py play [ver]  play (version default bot.py's DEFAULT_VERSION)
 The bot's buttons reach the game a frame late (a key pressed during a frame is read at the next): it was tested with
 none. Penalties, line changes off, manual goalies: as in bot_run.py's games."""
 import ctypes
-import ctypes.wintypes as wt
 import struct
 import sys
 import time
@@ -41,27 +40,29 @@ SCORE_WORDS = (0xC6DA, 0xCA3E)                          # Home, Away goals
 KEYS = {"UP": 0x48, "DOWN": 0x4C, "LEFT": 0x4B, "RIGHT": 0x4D, "A": 0x47, "B": 0x49, "C": 0x52}
 BITS = {"UP": 0x01, "DOWN": 0x02, "LEFT": 0x04, "RIGHT": 0x08, "B": 0x10, "C": 0x20, "A": 0x40}   # $BEF1 (as $BEEF)
 
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-winmm = ctypes.WinDLL("winmm")
-INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 1, 0x0002, 0x0008
+if sys.platform == "win32":                             # (bot_net.py also runs on Linux: the reader only)
+    import ctypes.wintypes as wt
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    winmm = ctypes.WinDLL("winmm")
+    INPUT_KEYBOARD, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 1, 0x0002, 0x0008
 
 
-class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", wt.WORD), ("wScan", wt.WORD), ("dwFlags", wt.DWORD), ("time", wt.DWORD),
-                ("dwExtraInfo", ctypes.c_size_t)]
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [("wVk", wt.WORD), ("wScan", wt.WORD), ("dwFlags", wt.DWORD), ("time", wt.DWORD),
+                    ("dwExtraInfo", ctypes.c_size_t)]
 
 
-class _U(ctypes.Union):
-    _fields_ = [("ki", KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
+    class _U(ctypes.Union):
+        _fields_ = [("ki", KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
 
 
-class INPUT(ctypes.Structure):
-    _fields_ = [("type", wt.DWORD), ("u", _U)]
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wt.DWORD), ("u", _U)]
 
 
-user32.SendInput.argtypes = [wt.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
-user32.GetForegroundWindow.restype = wt.HWND
-user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+    user32.SendInput.argtypes = [wt.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.GetForegroundWindow.restype = wt.HWND
+    user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
 
 
 def send(scans, up):
