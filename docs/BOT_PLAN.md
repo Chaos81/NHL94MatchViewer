@@ -428,3 +428,8 @@ setup DIR` / `serve DIR ROM`):
   press moves a star one step: middle, visitors left, home right); with the person in the middle it stays there.
   Tested in WSL with a second RetroArch as the person, driven by its Network RetroPad: retail, the 2 MB build and the
   SA-1 build, each through Player Select both ways and into play with the bot pressing on pad 2.
+  Then the user from Windows (their Snes9x 1.61 / c557884), SA-1 build, a whole game with overtime: "very smooth, a
+  few small jerks"; they won 2-1 in overtime, both goals hard to score (a one-timer from very close in; a spin in front
+  until the bot's goalie went sideways). The host held 60.4 frames a second (gaps 16 ms median, longest 46 ms) while
+  re-running 90-320 frames every 30 s for the person's late presses (host-side only); RetroArch's "different version
+  of the core" warning is only the info file's label.
