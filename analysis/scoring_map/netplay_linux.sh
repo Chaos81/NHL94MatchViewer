@@ -6,7 +6,8 @@
 #   netplay_linux.sh bundle DIR OUT.tar.gz   DIR's RetroArch and core with the bot's code: all a cloud host needs
 #   netplay_linux.sh serve DIR ROM [VERSION]   start the sound device, then bot_net.py serve (it starts RetroArch);
 #       from a bundle unpacked at DIR, DIR/repo/analysis/scoring_map/netplay_linux.sh serve DIR ROM
-#   Environment: NHL94_NET_PORT (55435), NHL94_NET_PASSWORD (a session's netplay password; none if unset).
+#   Environment: NHL94_NET_PORT (55435), NHL94_NET_PASSWORD (a session's netplay password; none if unset),
+#   NHL94_NET_SYSTEM (genesis; snes to come).
 #
 # Why each piece (BOT_PLAN "Playing the bot online", STUDY_NOTES "Netplay rewinds"):
 # - Genesis Plus GX declares its save states platform-dependent (RETRO_SERIALIZATION_QUIRK_PLATFORM_DEPENDENT), and
@@ -116,6 +117,10 @@ bundle() {
 
 serve() {
     local dir="$1" rom="$2" version="${3:-}"
+    if [ "${NHL94_NET_SYSTEM:-genesis}" != "genesis" ]; then
+        echo "netplay_linux.sh: only the Genesis bot is packed so far (NHL94_NET_SYSTEM=$NHL94_NET_SYSTEM)" >&2
+        exit 2                                      # the SNES bot: Snes9x 1.60 c557884 (no crossplay patch needed)
+    fi
     mkdir -p "$dir/ra/logs" "$dir/pulse"
     write_cfg "$dir"
     unset PULSE_SERVER DISPLAY WAYLAND_DISPLAY

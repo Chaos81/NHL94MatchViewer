@@ -419,3 +419,7 @@ setup DIR` / `serve DIR ROM`):
   unpacked anywhere, `repo/analysis/scoring_map/netplay_linux.sh serve DIR ROM` hosts with a session password
   (NHL94_NET_PASSWORD) and port (NHL94_NET_PORT, 55435). On a bare Ubuntu 24.04 server RetroArch needs pulseaudio,
   libasound2t64, libgl1, libegl1, libgbm1, libdrm2, libfontconfig1, libx11-6, libx11-xcb1 and libjack-jackd2-0.
+- The SNES bot (the user, 2026-12-16: the same command should run it later): the user's core is Snes9x 1.60 c557884,
+  which declares no platform-dependent states, so a plain Linux build of it plays Windows and Mac players. To do: that
+  build in the bundle, snes_bot.py through bot_net.py (the SNES reader on Linux), a local test; the SNES port rule is
+  simpler (no "i" swaps as on the Genesis). netplay_linux.sh serve refuses NHL94_NET_SYSTEM=snes until then.
