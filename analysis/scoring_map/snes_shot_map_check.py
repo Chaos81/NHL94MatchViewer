@@ -179,7 +179,14 @@ def play(rom, out, mode="cvc"):
         paused = e.w(SFLAGS) & 1
         if c > 300 and g < 3:
             e.setw(CLOCK, 300)
-        if mode == "tie" and g < 3 and 10 < c and not stop and not paused:
+        so_on = e.w(SHOOTOUT) & 0xFF
+        if so_on:
+            so_frames = locals().get("so_frames", 0) + 1
+            if so_frames == 300 and "pso" not in saved:
+                (out / "pso.state").write_bytes(e.serialize())      # in the shootout (menu: START pauses it)
+                saved.add("pso")
+                log["shootout_at"] = dict(f=f, n=L.w(0), gsp=g, clock=c)
+        if mode == "tie" and g < 3 and 10 < c and not stop and not paused and not so_on:
             e.setw(CLOCK, 2)
             e.setw(GOALS, 0)
             e.setw(GOALS + 2, 0)
@@ -299,6 +306,7 @@ def report(outs):
         res["no_shot_goals"] = noshot
         res["kind_changes"] = [(k["i"], KINDS[k["old"]], KINDS[k["new"]], k["byte"]) for k in log["kind_changes"]]
         res["ints"] = log.get("ints")
+        res["shootout_at"] = log.get("shootout_at")
         res["goal_events"] = [{k: v for k, v in g.items()} for g in log.get("goal_events", [])]
         print(json.dumps(res))
 

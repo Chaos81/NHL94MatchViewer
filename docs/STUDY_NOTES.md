@@ -14006,3 +14006,9 @@ frame, the Shot Map opened from each pause list, a full log, resets and new game
   that we could find) does the return garble the screen: list 0 has 17 lines and the cursor stays on line 17; the
   game's own items keep their index inside the shorter list. No shootout came up: a 2-2 tie with 3 s left in period 3
   went to overtime on the 2026, SA-1 and league builds, and a 0-0 overtime ended the game on the SA-1 2026-12 build.
+- The shootout build (NHL94_shotmap2_shootout, 2C0FB7AC: a shootout after period 3, no overtime): a computer game
+  held 0-0 (the clock cut to 2 s each period) went into the shootout; the log stood at its one regulation note through
+  the shootout (8 goal changes, nothing noted, the log not cleared), and after the game the map showed that note only:
+  shots 0-0 as Game Stats; Game Stats' goals give the winners 1 (the shootout's), the map 0. The shootout's own menu
+  (list 3: Start Shootout, Shootout Setup, Team Roster, Automatic Goalie, Player Cards, Exit Shootout) has no Shot Map;
+  the game-over list has it, and comes back right.
