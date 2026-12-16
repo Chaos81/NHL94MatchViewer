@@ -260,7 +260,7 @@ class Emulator:
         self.p = attached
 
     @classmethod
-    def attach(cls):
+    def attach(cls, name="retroarch.exe"):
         from . import process
 
         class Finder(process.Attached):
@@ -291,7 +291,7 @@ class Emulator:
                             return ram, rom
                 return None
 
-        found = Finder.attach()
+        found = Finder.attach(name)
         return cls(found) if found else None
 
     @property
@@ -484,9 +484,9 @@ class View:
         return f"P{min(self.period, 2) + 1} {self.clock // 60}:{self.clock % 60:02d}, {self.score[0]}-{self.score[1]}"
 
 
-def attach():
-    """The running Snes9x with an NHL '94 ROM loaded, or None."""
-    return Emulator.attach()
+def attach(name="retroarch.exe"):
+    """The running Snes9x with an NHL '94 ROM loaded, or None (name: the program's file name)."""
+    return Emulator.attach(name)
 
 
 ANIM_BANK = 0x9D0000    # the animation word (SPA) is an address in bank $9D: 8 direction pointers to (frame, time)

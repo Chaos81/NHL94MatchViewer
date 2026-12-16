@@ -419,7 +419,12 @@ setup DIR` / `serve DIR ROM`):
   unpacked anywhere, `repo/analysis/scoring_map/netplay_linux.sh serve DIR ROM` hosts with a session password
   (NHL94_NET_PASSWORD) and port (NHL94_NET_PORT, 55435). On a bare Ubuntu 24.04 server RetroArch needs pulseaudio,
   libasound2t64, libgl1, libegl1, libgbm1, libdrm2, libfontconfig1, libx11-6, libx11-xcb1 and libjack-jackd2-0.
-- The SNES bot (the user, 2026-12-16: the same command should run it later): the user's core is Snes9x 1.60 c557884,
-  which declares no platform-dependent states, so a plain Linux build of it plays Windows and Mac players. To do: that
-  build in the bundle, snes_bot.py through bot_net.py (the SNES reader on Linux), a local test; the SNES port rule is
-  simpler (no "i" swaps as on the Genesis). netplay_linux.sh serve refuses NHL94_NET_SYSTEM=snes until then.
+- The SNES bot (2026-12-16; the user: every SNES ROM): SNES Bot 9 on Snes9x 1.60 c557884, the user's core, which
+  declares no platform-dependent states, so a plain Linux build plays Windows and Mac players (setup builds it; serve
+  takes it with NHL94_NET_SYSTEM=snes). Only controller 1 works the SNES's Game Setup (setoptions reads pad 1 alone), so
+  on the SNES the bot waits off its port until a person joins: they get player 1 (the lowest free port) and the menus,
+  and the bot rejoins as player 2; when they leave or disconnect it steps off again for the next. At Player Select
+  (mp5readall $0AD7 = $FFFF) it taps left / right until its star is opposite the person's (cont1team $1C84; each new
+  press moves a star one step: middle, visitors left, home right); with the person in the middle it stays there.
+  Tested in WSL with a second RetroArch as the person, driven by its Network RetroPad: retail, the 2 MB build and the
+  SA-1 build, each through Player Select both ways and into play with the bot pressing on pad 2.

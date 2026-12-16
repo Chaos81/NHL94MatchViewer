@@ -36,7 +36,8 @@ and waits until the person has taken player 1, then rejoins (player 2); from pla
 (player 1, the lowest free port), before the person comes back (player 2).
 
 python bot_net.py RETROARCH_FOLDER [version]   (the folder holding retroarch_bot.exe, retroarch.cfg and logs/)
-python bot_net.py serve RETROARCH_FOLDER RETROARCH CORE ROM [version]   (RetroArch started by this script, then run: on
+python bot_net.py serve RETROARCH_FOLDER RETROARCH CORE ROM [version]   (RetroArch started by this script, then run (the
+    SNES bot when the core is Snes9x): on
     Linux a program may read only its own children's memory (Yama ptrace_scope 1), so the bot starts its host)
 python bot_net.py config SOURCE_CFG OUT_CFG [NETPLAY_PORT]   (the bot's retroarch.cfg made from a RetroArch 1.17 one)
 python bot_net.py rewinds EXE [EXE ...] [seconds]   (netplay rewinds in running Genesis copies, by their frame counter
@@ -61,7 +62,90 @@ DEBUG = os.environ.get("NHL94_NET_DEBUG") == "1"
 FRAMELOG = open(os.environ["NHL94_NET_FRAMELOG"], "w", buffering=1) if os.environ.get("NHL94_NET_FRAMELOG") else None
 RETROPAD = {"B": 0, "Y": 1, "SELECT": 2, "START": 3, "UP": 4, "DOWN": 5, "LEFT": 6, "RIGHT": 7, "A": 8, "X": 9}
 GENESIS = {"A": "Y", "B": "B", "C": "A", "UP": "UP", "DOWN": "DOWN", "LEFT": "LEFT", "RIGHT": "RIGHT", "START": "START"}
-CONTTEAM = {1: 0xC328, 2: 0xC32A}                       # cont1team / cont2team: 1 Home, 2 Away
+SNES_PAD = {b: b for b in ("B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "RIGHT", "A", "X")}   # the RetroPad is the SNES's
+
+
+class Genesis:
+    """GENS Bot (bot.py) on Genesis Plus GX: the team of a port from cont1team / cont2team (1 Home, 2 Away)."""
+    name, pad, teams = "genesis", GENESIS, {1: 0xC328, 2: 0xC32A}
+
+    def attach(self):
+        return GEN.attach(EXE)
+
+    def frame(self, emu):
+        return BL.word(emu, BL.FRAME_COUNTER)
+
+    def team_word(self, emu, a):
+        return BL.word(emu, a)
+
+    def live(self, emu):
+        return BL.Live(emu)
+
+    def in_play(self, emu, live):
+        return BL.in_play(emu)
+
+    def bot(self, team, version):
+        return Bot(team, version)
+
+    def label(self, version):
+        return f"net {version}"
+
+
+class Snes:
+    """SNES Bot (snes_bot.py) on Snes9x, retail and the 2 MB / SA-1 builds (tools/systems/snes.py lays SA-1's moved RAM
+    back): a port's team from the Player Select screen's cont1team / cont2team $1C84 / $1C86 (1 Home, 2 Away)."""
+    name, pad, teams = "snes", SNES_PAD, {1: 0x1C84, 2: 0x1C86}
+
+    def __init__(self):
+        import snes_bot_live as SBL
+        from systems import snes as SNES
+        self.SBL, self.SNES = SBL, SNES
+
+    def attach(self):
+        return self.SNES.attach(EXE)
+
+    def frame(self, emu):
+        w = emu.word(self.SBL.FRAME)
+        if w is None:
+            raise ConnectionError("RetroArch went away")
+        return w
+
+    def team_word(self, emu, a):
+        return emu.word(a)
+
+    def live(self, emu):
+        return self.SBL.Live(emu)
+
+    def in_play(self, emu, live):
+        live.refresh()
+        return self.SBL.in_play(live)
+
+    def bot(self, team, version):
+        from snes_bot import SnesBot
+        return SnesBot(team)
+
+    def label(self, version):
+        return "net " + self.SBL.NAME
+
+    PICKING, CONT = 0x0AD7, 0x1C84                    # mp5readall: $FFFF while Player Select runs; cont1team
+
+    def menu(self, emu, mine, frame):
+        """Player Select (PlayerSelect.asm): each new left / right press moves a pad's star one step, middle -> left
+        to the visitors (2) or right to home (1), and back. The bot's star goes opposite the other pad's; with the
+        other in the middle it stays in the middle. Taps: 3 frames down, 5 up."""
+        if mine not in (1, 2) or emu.word(self.PICKING) != 0xFFFF:
+            return []
+        me, other = emu.word(self.CONT + 2 * (mine - 1)), emu.word(self.CONT + 2 * (2 - mine))
+        target = 3 - other if other in (1, 2) else 0
+        if me == target or me is None or frame % 8 >= 3:
+            return []
+        if me == 0:
+            return ["LEFT"] if target == 2 else ["RIGHT"]
+        return ["LEFT"] if me == 1 else ["RIGHT"]
+
+
+def system_for(name):
+    return Snes() if name == "snes" else Genesis()
 
 
 def cfg_value(cfg, key, default=None):
@@ -75,15 +159,17 @@ class NetPad:
     each frame at most one message goes: the most needed change first (the shot and pass buttons, then the d-pad), the
     rest on the frames after."""
 
-    ORDER = ("C", "B", "A", "UP", "DOWN", "LEFT", "RIGHT", "START")
+    ORDER = ("C", "B", "A", "Y", "X", "UP", "DOWN", "LEFT", "RIGHT", "START", "SELECT")
 
-    def __init__(self, port):
+    def __init__(self, port, pad=GENESIS):
         self.sock, self.addr = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), ("127.0.0.1", port)
+        self.pad = pad
+        self.ORDER = tuple(b for b in self.ORDER if b in pad)
         self.sent = {b: False for b in self.ORDER}     # what RetroArch has been told
         self.want = set()
 
     def _send(self, b, on):
-        self.sock.sendto(struct.pack("<iiiiH2x", 0, 1, 0, RETROPAD[GENESIS[b]], 1 if on else 0), self.addr)
+        self.sock.sendto(struct.pack("<iiiiH2x", 0, 1, 0, RETROPAD[self.pad[b]], 1 if on else 0), self.addr)
         self.sent[b] = on
 
     MIN_HOLD = int(os.environ.get("NHL94_NET_HOLD", "1"))   # frames a button stays as it was set
@@ -141,8 +227,18 @@ class NetLog:
 class Ports:
     """Who holds which port, from the log; the swap the port rule asks for."""
 
-    def __init__(self, cmd):
+    def __init__(self, cmd, person_first=False):
         self.cmd, self.mine, self.person, self.waiting = cmd, 1, None, None
+        self.person_first = person_first            # the SNES: only controller 1 works Game Setup, so the bot
+                                                    # waits off its port and a person joining gets player 1
+
+    def make_room(self):
+        """The SNES at the start: off the port until a person has player 1."""
+        if self.person_first and self.mine is not None and self.person is None:
+            self.waiting = "person back"
+            self.watch()
+            return "the bot waits off its port for a person to take player 1"
+        return None
 
     def watch(self):
         self.cmd.send("NETPLAY_GAME_WATCH")
@@ -165,8 +261,13 @@ class Ports:
                 self.watch()                    # the person has the port they wanted: the bot takes the free one
                 return f"the person took player {self.person}; the bot rejoins"
             return f"the person holds player {self.person}"
-        if ("spectat" in low or "has left" in low) and "you" not in low:
+        if ("spectat" in low or "has left" in low or "has disconnected" in low) and "you" not in low:
             left, self.person = self.person, None
+            if self.person_first:
+                if self.mine is not None:
+                    self.watch()                # off again: the next person gets player 1
+                self.waiting = "person back"
+                return "the person left: the bot waits off its port for the next"
             if self.mine == 1:
                 self.waiting = "person back"
                 self.watch()                    # off player 1, for the person to take it
@@ -180,13 +281,14 @@ class Ports:
         return None
 
 
-def run(folder, version):
+def run(folder, version, system="genesis"):
     folder = Path(folder)
+    sysm = system_for(system)
     cfg = (folder / "retroarch.cfg").read_text(encoding="utf-8")
-    pad = NetPad(int(cfg_value(cfg, "network_remote_base_port", "55400")))
+    pad = NetPad(int(cfg_value(cfg, "network_remote_base_port", "55400")), sysm.pad)
     cmd = Command(int(cfg_value(cfg, "network_cmd_port", "55355")))
     log = NetLog(folder / "logs" / "retroarch.log")
-    ports = Ports(cmd)
+    ports = Ports(cmd, person_first=sysm.name == "snes")
     # started while netplay runs: which port the bot holds, from the log so far (no moves made for old lines)
     lp = folder / "logs" / "retroarch.log"
     if lp.exists():
@@ -203,15 +305,18 @@ def run(folder, version):
         print(f"from the log so far: the bot holds player {ports.mine}, the person player {ports.person}", flush=True)
     emu = None
     while emu is None:
-        emu = GEN.attach(EXE)
+        emu = sysm.attach()
         if emu is None:
-            print(f"waiting for {EXE} with a Genesis game loaded ...", flush=True)
+            print(f"waiting for {EXE} with a game loaded ...", flush=True)
             time.sleep(3)
-    live = BL.Live(emu)
-    print(f"attached to {EXE} (pid {emu.pid}); bot version {version}. Ctrl+C stops.", flush=True)
-    BL.log_session("start", f"net {version}")
+    live = sysm.live(emu)
+    print(f"attached to {EXE} (pid {emu.pid}); {sysm.name}, {sysm.label(version)}. Ctrl+C stops.", flush=True)
+    BL.log_session("start", sysm.label(version))
     bot, team, last_frame, waiting = None, None, None, None
     pace, back = [], [0]
+    said = ports.make_room()
+    if said:
+        print("  " + said, flush=True)
     try:
         while True:
             for line in log.new_lines():
@@ -223,15 +328,15 @@ def run(folder, version):
                     said = "the person asked for a reset: the host resets the game"
                 print(("  " + said + "   <- " if said else "  log: ") + line.split("] ", 2)[-1][:120], flush=True)
             try:
-                frame = BL.word(emu, BL.FRAME_COUNTER)
+                frame = sysm.frame(emu)
             except ConnectionError:
                 # a core reset or reload (netplay, a new content) moves the game's memory: find it again
                 pad.release()
                 emu = None
                 while emu is None:
                     time.sleep(0.5)
-                    emu = GEN.attach(EXE)
-                live = BL.Live(emu)
+                    emu = sysm.attach()
+                live = sysm.live(emu)
                 print("the game's memory moved (a reset): attached again", flush=True)
                 continue
             if frame == last_frame:
@@ -256,13 +361,14 @@ def run(folder, version):
             if FRAMELOG:
                 FRAMELOG.write(f"{time.time():.4f} {frame}\n")
             t = None
-            if ports.mine in CONTTEAM:
-                t = {1: 0, 2: 1}.get(BL.word(emu, CONTTEAM[ports.mine]))
-            play = BL.in_play(emu)
+            if ports.mine in sysm.teams:
+                t = {1: 0, 2: 1}.get(sysm.team_word(emu, sysm.teams[ports.mine]))
+            play = sysm.in_play(emu, live)
             reason = ("off its port" if ports.mine is None else f"controller {ports.mine} has no team" if t is None
                       else None if play else "not in play")
             if reason:
-                pad.release()
+                menu = getattr(sysm, "menu", None)
+                pad.hold(menu(emu, ports.mine, frame) if menu and not play else [])
                 if reason != waiting:
                     print(f"waiting: {reason}", flush=True)
                     waiting = reason
@@ -271,7 +377,7 @@ def run(folder, version):
                 print("playing", flush=True)
                 waiting = None
             if bot is None or t != team:
-                team, bot = t, Bot(t, version)
+                team, bot = t, sysm.bot(t, version)
                 print(f"the bot plays {'Home' if t == 0 else 'Away'} on controller {ports.mine}", flush=True)
             live.refresh()
             buttons = bot.step(live)
@@ -283,7 +389,7 @@ def run(folder, version):
         print("stopped", flush=True)
     finally:
         pad.release()
-        BL.log_session("stop", f"net {version}")
+        BL.log_session("stop", sysm.label(version))
 
 
 BOT_CFG = {
@@ -378,9 +484,12 @@ def main():
         host = subprocess.Popen([exe, "-L", core, rom, "--host", "--config", str(Path(folder) / "retroarch.cfg"),
                                  "--verbose"], cwd=folder, stdout=out, stderr=subprocess.STDOUT)
         print(f"started RetroArch (pid {host.pid})", flush=True)
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # a kill (systemd, timeout) stops RetroArch too
         try:
             from bot import DEFAULT_VERSION
-            run(folder, int(sys.argv[6]) if len(sys.argv) > 6 else DEFAULT_VERSION)
+            run(folder, int(sys.argv[6]) if len(sys.argv) > 6 else DEFAULT_VERSION,
+                "snes" if "snes9x" in Path(core).name.lower() else "genesis")
         finally:
             host.terminate()
         return
@@ -393,7 +502,8 @@ def main():
         rewinds(args, secs)
         return
     from bot import DEFAULT_VERSION
-    run(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_VERSION)
+    run(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_VERSION,
+        os.environ.get("NHL94_NET_SYSTEM", "genesis"))
 
 
 if __name__ == "__main__":

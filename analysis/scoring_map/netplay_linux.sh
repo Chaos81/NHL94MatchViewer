@@ -7,7 +7,7 @@
 #   netplay_linux.sh serve DIR ROM [VERSION]   start the sound device, then bot_net.py serve (it starts RetroArch);
 #       from a bundle unpacked at DIR, DIR/repo/analysis/scoring_map/netplay_linux.sh serve DIR ROM
 #   Environment: NHL94_NET_PORT (55435), NHL94_NET_PASSWORD (a session's netplay password; none if unset),
-#   NHL94_NET_SYSTEM (genesis; snes to come).
+#   NHL94_NET_SYSTEM (genesis or snes: Genesis Plus GX and GENS Bot, or Snes9x and SNES Bot).
 #
 # Why each piece (BOT_PLAN "Playing the bot online", STUDY_NOTES "Netplay rewinds"):
 # - Genesis Plus GX declares its save states platform-dependent (RETRO_SERIALIZATION_QUIRK_PLATFORM_DEPENDENT), and
@@ -24,6 +24,8 @@ trap 'echo "netplay_linux.sh: failed at line $LINENO" >&2' ERR
 RA_URL="https://buildbot.libretro.com/stable/1.17.0/linux/x86_64/RetroArch.7z"
 CORE_REPO="https://github.com/libretro/Genesis-Plus-GX.git"
 CORE_COMMIT="ed5c591"
+SNES_REPO="https://github.com/libretro/snes9x.git"
+SNES_COMMIT="c557884"                              # the user's Snes9x 1.60: no platform-dependent states, no patch
 PORT="${NHL94_NET_PORT:-55435}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -86,6 +88,18 @@ setup() {
         grep -q "serialization_quirks = 0;" libretro/libretro.c &&
         make -f Makefile.libretro -j"$(nproc)" > "$dir/core_build.log" 2>&1)
     cp Genesis-Plus-GX/genesis_plus_gx_libretro.so ra/cores/
+    echo "== Snes9x $SNES_COMMIT"
+    [ -d snes9x ] || git clone -q "$SNES_REPO"
+    (cd snes9x && git checkout -q "$SNES_COMMIT" && cd libretro && make -j"$(nproc)" > "$dir/snes_build.log" 2>&1)
+    cp snes9x/libretro/snes9x_libretro.so ra/cores/
+    cat > ra/info/snes9x_libretro.info <<'EOF'
+display_name = "Nintendo - SNES / SFC (Snes9x - Current)"
+corename = "Snes9x"
+display_version = "1.60"
+savestate = "true"
+savestate_features = "deterministic"
+supported_extensions = "smc|sfc|swc|fig|bs|st"
+EOF
     cat > ra/info/genesis_plus_gx_libretro.info <<'EOF'
 display_name = "Sega - MS/GG/MD/CD (Genesis Plus GX)"
 corename = "Genesis Plus GX"
@@ -103,12 +117,14 @@ bundle() {
     local dir="$1" out="$2" repo
     repo="$(cd "$HERE/../.." && pwd)"
     local bot=()
-    for f in bot.py bot_live.py bot_net.py netplay_linux.sh gen_play_frames.json gen_ot_passes.json gen_ea_frames.json; do
+    for f in bot.py bot_live.py bot_net.py netplay_linux.sh gen_play_frames.json gen_ot_passes.json gen_ea_frames.json \
+            snes_bot.py snes_view.py snes_bot_live.py snes_deke_templates.json snes_play_frames.json snes_ot_passes.json \
+            snes_plays.json; do
         bot+=("analysis/scoring_map/$f")
     done
     tar -czf "$out" \
         -C "$dir" RetroArch-Linux-x86_64/squashfs-root ra/cores/genesis_plus_gx_libretro.so \
-            ra/info/genesis_plus_gx_libretro.info \
+            ra/info/genesis_plus_gx_libretro.info ra/cores/snes9x_libretro.so ra/info/snes9x_libretro.info \
         -C "$repo" --transform 's,^analysis/,repo/analysis/,;s,^tools/,repo/tools/,' "${bot[@]}" \
             $(cd "$repo" && ls tools/systems/*.py)
     git -C "$repo" rev-parse --short HEAD > "$out.commit" 2>/dev/null || true
@@ -117,10 +133,12 @@ bundle() {
 
 serve() {
     local dir="$1" rom="$2" version="${3:-}"
-    if [ "${NHL94_NET_SYSTEM:-genesis}" != "genesis" ]; then
-        echo "netplay_linux.sh: only the Genesis bot is packed so far (NHL94_NET_SYSTEM=$NHL94_NET_SYSTEM)" >&2
-        exit 2                                      # the SNES bot: Snes9x 1.60 c557884 (no crossplay patch needed)
-    fi
+    local core="$dir/ra/cores/genesis_plus_gx_libretro.so"
+    case "${NHL94_NET_SYSTEM:-genesis}" in
+        genesis) ;;
+        snes) core="$dir/ra/cores/snes9x_libretro.so" ;;
+        *) echo "netplay_linux.sh: unknown NHL94_NET_SYSTEM=$NHL94_NET_SYSTEM" >&2; exit 2 ;;
+    esac
     mkdir -p "$dir/ra/logs" "$dir/pulse"
     write_cfg "$dir"
     unset PULSE_SERVER DISPLAY WAYLAND_DISPLAY
@@ -130,7 +148,7 @@ serve() {
             --load=module-native-protocol-unix
     exec python3 -u "$HERE/bot_net.py" serve "$dir/ra" \
         "$dir/RetroArch-Linux-x86_64/squashfs-root/usr/bin/retroarch" \
-        "$dir/ra/cores/genesis_plus_gx_libretro.so" "$rom" ${version:+"$version"}
+        "$core" "$rom" ${version:+"$version"}
 }
 
 case "${1:-}" in
