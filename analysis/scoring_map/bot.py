@@ -308,6 +308,11 @@ BACK86 = {"behind": 10, "clear": 60, "every": 30, "speed": 0.5, "head": 45}
 # times a minute (real) from behind the play, 73% to a goal-side skater; 86 3.4) at most every "gap" frames
 CHASE116 = {"far": 35, "every": 30}
 OPEN116 = {"out": 150, "away": 35, "off": 25, "wide": 15, "slope": 0.9}
+# EVADE119 (2026-12-15, a trial; the user on the SNES bot: "no self-preservation: easy to knock down with a check
+# because it doesn't avoid oncoming defenders"): carrying, one of theirs closing at "closing" or more and due in
+# tmin-tmax frames (CHECK39's test), farther out than "out" from their goal line: skate square to his line, the side
+# that keeps us going up the ice, for "hold" frames
+EVADE119 = {"dist": 70, "closing": 1.2, "tmin": 4, "tmax": 16, "out": 60, "hold": 10}
 SWITCH87 = {"every": 60, "ahead": 16, "margin": 10, "gap": 20}
 # version 88 (2026-12-07): the wrist shot's side. 32's 'away from the goalie' took his side of the net's middle; the
 # bot's 162 wrist shots of cmp_v87 played out by tools/xg with every stick direction (runs/wrist_rules.py): as held
@@ -1732,6 +1737,29 @@ class Bot:
                 self.phase, self.t, self.open_shot = "wrist", 0, True
                 self.note("wrist start", open=True, out=round(out), ax=round(s * m["x"]),
                           away=round(math.hypot(q["x"], q["y"] - s * NET_Y)))
+        if getattr(self, "evade119", False) and g is not None and self.phase in ("carry", "free", "nn", "drive") and not self.ps:
+            E = EVADE119
+            if NET_Y - s * m["y"] > E["out"]:
+                hit = None
+                for o in self.theirs:
+                    if o == g or P[o]["pos"] in (0, 0xFF):
+                        continue
+                    dx, dy = m["x"] - P[o]["x"], m["y"] - P[o]["y"]
+                    d = math.hypot(dx, dy) or 1
+                    if d > E["dist"]:
+                        continue
+                    closing = ((P[o]["vx"] - m["vx"]) * dx + (P[o]["vy"] - m["vy"]) * dy) / d
+                    if closing >= E["closing"] and E["tmin"] <= (d - 18) / closing <= E["tmax"] and (hit is None or d < hit[0]):
+                        hit = (d, dx / d, dy / d)
+                if hit is not None:
+                    px, py = -hit[2], hit[1]                    # square to his line
+                    if py * s < 0 or (py == 0 and px * m["x"] > 0):
+                        px, py = -px, -py                       # the side going up the ice
+                    if self.frame - getattr(self, "evade_f", -999) > 30:
+                        self.note("evade", d=round(hit[0]))
+                    self.evade_f, self.evade_dir = self.frame, (px, py)
+                if self.frame - getattr(self, "evade_f", -999) < E["hold"]:
+                    return pad(dir_to(*self.evade_dir))
         if self.phase != "wrist":
             self.open_shot = False
         if self.wise114 and not getattr(self, "open_shot", False):

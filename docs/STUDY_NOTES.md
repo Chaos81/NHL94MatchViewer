@@ -14107,3 +14107,12 @@ seeds; goals per 100 entries, + better for the defence.
 - So with trials 112-116: six placements of the goalie and the skater against the one-timer, none better than 114.
   Both trials stay in bot.py, off. Against its own attack the bot's defence is as good as placement makes it; what
   beats it is the attack's one-timer itself.
+- **The SNES bot, two trials from the user's notes after SNES Bot 4** (snes_bot_vs.py, against SNES Bot 8 on manual
+  goalies, each seed played with the sides swapped):
+  - `chase`, the Genesis's CHASE116 (the burst for a loose puck it is already skating at; about 56 a game): 48 pairs,
+    goals -0.04 +- 0.21 a game (2.26 against 2.30), shots -0.69 +- 0.50. No difference (the Genesis: +0.38 +- 0.34).
+  - `evade` (bot.EVADE119: carrying, one of theirs closing and due in 4-16 frames, farther than 60 from their goal
+    line: skate square to his line, the side going up the ice, 10 frames; 48 a game): 96 pairs, goals -0.03 +- 0.16
+    a game (2.41 against 2.43), shots +0.22 +- 0.36; pucks lost 32.7 against 34.4 (-1.7 +- 0.6), carries 58.4 against
+    61.2. It keeps the puck a little more, and that doesn't turn into goals.
+  Both off (snes_bot chase=1 / evade=1 to try them).
