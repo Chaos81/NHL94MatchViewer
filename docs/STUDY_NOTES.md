@@ -14335,7 +14335,7 @@ Y branch a bne +0, chk4shot's bne over jmp StartDumpIn a bra. `gen_noflips_check
 and `snes_noflips_check.py person|compare|games|replay`.
 - A person (the same moments on the original and the build, frame by frame): A tapped flips on the NHL '94 and CDL 12
   originals in all 12 moments (the puck up to 55), never on the builds, in every zone, with the dpad held, line changes
-  Off and for the goalie; NHL '95 11 of 12 against 0; SNES Y 23 of 24 presses against 0. Shots, and A / B / C (SNES Y /
+  Off and for the goalie; NHL '95 11 of 12 against 0; SNES Y 41 of 42 (one 1-frame tap not read) against 0. Shots, and A / B / C (SNES Y /
   B / A) without the puck, identical frame for frame; B passes to the same receivers. NHL '95's fake shot (A in the
   attacking zone) and drop pass (A with the dpad back) unchanged; A held opens the box on both. SNES: Select's box and
   its Y / B / A picks the same on both. NHL '94 / CDL 12 builds: A held opens the line change box with the puck kept,
