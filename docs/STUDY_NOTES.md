@@ -14397,3 +14397,19 @@ grab-back fix kept, the computer punching out of about one grab in three.
 - The baseline fight ROM with real ratings: 3.0 fights a game, 17 of 18 knockouts, 756 frames, 10.9 hits, 35.6
   punches, 5.3 grabs, alternation 0.67; the higher-rated won 12 of 17; KO winners 10 away, 7 home. Trial 3 with real
   ratings (above): 2.7, 16 of 16, 689, 9.9, 35.1, 3.9, 0.75; 8 of 15; 8 and 8.
+
+NOSE4Web's face-off freeze fix (2026-12-17, faceoffFreezeFix): nhl94_faceoff_fix (B388D0F6), cdl12_faceoff_fix
+(733FEEE4), fight_moves3_faceoff_fix (B62F834E); `move.w SPAnum(a3),d0 / lsr.w #2,d0` at $CB84 a jsr to the same
+two then `cmpi.w #2,d0 / bls.s / moveq #0,d0 / rts` ($FFAC6; CDL 12 $1ED0F2). `gen_faceoff_freeze_check.py`.
+- The freeze state: on trial 3 the home picture ($BDA8, fofdata2; the visitor's $BDAC) is set to 12 at frame 36 and
+  RAM is overwritten at 37; on the fix it is set to 1, and 3,000 frames run on with the clock and penalties, the
+  face-off pictures cycling 1-2-3 and the drop as usual.
+- A gliding centre's SPAnum set to 40 every frame before a face-off: retail froze at the first (the home picture 12);
+  on the fix 24 face-offs (NHL '94 two seeds, home and visitor) and 24 on CDL 12: no freeze, the poked centre's
+  picture 1 (left-handed) or 4 (right-handed) and on through its stance frames.
+- Face-offs as before: 41 whistles from three games (NHL '94 computer, NHL '94 with pad 1 tapping C, CDL 12
+  computer), each played 1,200 frames on the original and the fix from the same saved state. Both pictures matched
+  frame for frame through every face-off (left- and right-handed sets, 1-3 and 4-6). The games then drift apart a few
+  frames after the face-off sets its pictures: the first difference is Crowdcnt ($B8A0, the crowd animation's count),
+  then the sprite list, then play (the original against itself from the same states: identical, 10 of 10). Whole
+  games: 12, all to the end with no hang (this core doesn't replay a seed, so whole games can't be compared).

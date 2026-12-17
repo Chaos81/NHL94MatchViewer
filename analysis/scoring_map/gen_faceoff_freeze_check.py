@@ -11,6 +11,9 @@ game ROM OUT SEED [person]   a whole computer game (gen_fight_moves_check's star
                              ($FF0000-$FFFDFF), a hash of the picture, $BDAC, and at each change of $BDAC both
                              centres' hand and SPAnum. `person`: pad 1 on the home team, C tapped 2 frames in every
                              17 all game (face-offs, shots, checks), the same on any ROM. OUT.npz + OUT.json
+faces ROM OUT SEED [person]  a game with each whistle's state saved (at most 40); facecmp ROM STATEDIR OUT.json
+                             [person] plays each 1,200 frames on ROM; facediff A.json B.json: frame by frame (this
+                             core doesn't replay a seed, so whole games drift apart: compare from the same states)
 compare A B                  two game logs frame by frame: the first frame where RAM or the picture differ, and the
                              face-offs (each $BDAC change) on both
 poke ROM OUT SEED            a computer game played to each of its first six whistles; while the clock is stopped the
@@ -179,6 +182,70 @@ def poke(rom, out, seed):
     (out / "poke.json").write_text(json.dumps(dict(rom=Path(rom).name, seed=seed, whistles=res)))
 
 
+def faces(rom, out, seed, person):
+    """A game on ROM; at each whistle in play (the clock stopped 30 frames) the state is saved (at most 40)."""
+    lowload.gentle()
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    e, _ = F.boot(rom, out, seed)
+    frame, lastc, still, n = 0, None, 0, 0
+    while frame < 150000 and e.w(GSP) < 4 and n < 40:
+        if frame % 60 == 0:
+            e.setw(F.CONT1, 1 if person else 0)
+            e.setw(F.CONT2, 0)
+            if not person:
+                for k in range(12):
+                    e.setb(R(k) + 0x62, e.b(R(k) + 0x62) & ~8)
+        c = e.w(CLOCK)
+        still = still + 1 if c == lastc else 0
+        lastc = c
+        hold = ["START"] if still > 400 and frame % 60 < 4 else []
+        if person and frame % 17 < 2:
+            hold = hold + ["C"]
+        e.run(1, hold=hold)
+        frame += 1
+        if still == 30 and 0 < c < 300 and e.b(0xFFF7) == 0:
+            (out / f"w{n:02d}_{frame}.state").write_bytes(e.serialize())
+            n += 1
+    print(json.dumps(dict(rom=Path(rom).name, seed=seed, person=person, states=n, frames=frame)))
+
+
+def facecmp(rom, states, out, person):
+    """Each saved whistle played 1,200 frames on ROM (pad 1 tapping C every 17 frames if person): RAM below the stack,
+    the picture and both face-off frames each frame."""
+    lowload.gentle()
+    e = Emu(rom)
+    e.want_frame = True
+    res = {}
+    for st in sorted(Path(states).glob("*.state")):
+        e.unserialize(st.read_bytes())
+        ram_h, pic_h, pp = [], [], []
+        for f in range(1200):
+            e.setw(F.CONT1, 1 if person else 0)
+            e.setw(F.CONT2, 0)
+            e.run(1, hold=["C"] if person and f % 17 < 2 else [])
+            ram_h.append(int.from_bytes(hashlib.blake2b(bytes(e.ram[:0xFE00]), digest_size=8).digest(), "little"))
+            pic_h.append(int.from_bytes(hashlib.blake2b(e.frame[0], digest_size=8).digest(), "little"))
+            pp.append(pics(e))
+        res[st.stem] = dict(ram=ram_h, pic=pic_h, pics=pp, hands=[x["hand"] for x in centres(e)])
+    Path(out).write_text(json.dumps(res))
+
+
+def facediff(a, b):
+    A, B = json.loads(Path(a).read_text()), json.loads(Path(b).read_text())
+    same, frames, used = 0, 0, set()
+    for k in A:
+        ra = [x for x in A[k]["ram"]]
+        d = [i for i in range(len(ra)) if ra[i] != B[k]["ram"][i] or A[k]["pic"][i] != B[k]["pic"][i]]
+        same += not d
+        frames += len(ra)
+        used |= set(tuple(x) for x in A[k]["pics"])
+        if d:
+            print(k, "differs from frame", d[0], A[k]["pics"][d[0]], B[k]["pics"][d[0]])
+    print(f"whistles {len(A)}, identical frame for frame (RAM below the stack and the picture) {same}; frames {frames};"
+          f" face-off pictures seen (home, visitor) {sorted(used)}")
+
+
 if __name__ == "__main__":
     m = sys.argv[1]
     if m == "state":
@@ -187,5 +254,11 @@ if __name__ == "__main__":
         game(sys.argv[2], sys.argv[3], int(sys.argv[4]), len(sys.argv) > 5 and sys.argv[5] == "person")
     elif m == "compare":
         compare(sys.argv[2], sys.argv[3])
+    elif m == "faces":
+        faces(sys.argv[2], sys.argv[3], int(sys.argv[4]), len(sys.argv) > 5 and sys.argv[5] == "person")
+    elif m == "facecmp":
+        facecmp(sys.argv[2], sys.argv[3], sys.argv[4], len(sys.argv) > 5 and sys.argv[5] == "person")
+    elif m == "facediff":
+        facediff(sys.argv[2], sys.argv[3])
     elif m == "poke":
         poke(sys.argv[2], sys.argv[3], int(sys.argv[4]))
