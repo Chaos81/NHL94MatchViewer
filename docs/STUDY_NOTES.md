@@ -14351,6 +14351,6 @@ and `snes_noflips_check.py person|compare|games|replay`.
 - The box fix (nhl94_noflips2 A3752B89, cdl12_noflips2 3AE39795, nhl94_noflips2_holdA 95B2485B; only the hook at
   $FFAC6 / CDL $1ED0F2 changed, the cancel now setting the pad's aholdtimer $D41E / $D41F to $80): an A pick held 2,
   4, 8 or 20 frames shuts the box for good (12 of 12 moments each); A kept held after the pick opens it again 128
-  frames later (51 game s), a fresh A press 14 frames after it; on the Hold A build A kept held never opens it again.
+  frames later (5.3 game s), a fresh A press 14 frames after it; on the Hold A build A kept held never opens it again.
   A tapped still never flips; B / C picks, B passes, shots and no-puck presses as on the first builds. 2 + 2 + 2 whole
   computer games, no hang.
