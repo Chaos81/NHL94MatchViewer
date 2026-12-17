@@ -17,7 +17,9 @@ $E708 = 0 where the build has it), `tie` (pen, and at 3 s left in the third peri
 shootout on builds that have one), `shootout` (tie, and the overtime's clock cut to 3 s at its start: a scoreless
 overtime, so the shootout comes), SNES `fighters` / `fighters_off` (penalties On / the menu's, every skater's fighting
 rating $1463 held at 14: McMarkis's 1 MB fights; `whistle` / `whistle_off` also pad 1's skater run into the nearest
-opponent, checking, after every whistle). 5-minute periods on the SNES are forced (clock held at 300 in periods 1-3, as
+opponent, checking, after every whistle); Genesis `somode` (Play Mode 4, the game's own Shootout mode from Game Setup).
+In a shootout each attempt's shooter is logged (`so_attempts`: round, the puck's carriers by record, position and roster
+place, and the skaters on the ice). 5-minute periods on the SNES are forced (clock held at 300 in periods 1-3, as
 cvc_record does); on the Genesis 5-minute periods (Optperlen $D050 = 0) in pen / fight / tie, the ROM's own in menu.
 
 Writes OUT/captures/<label>/ (the recording), OUT/matches/<label>.js and OUT/<label>.json (the checks).
@@ -60,6 +62,21 @@ class Watch:
         self.last = key
 
 
+def so_log(info, rnd, team, car, sk, frame):
+    """A shootout attempt's shooter: per (round, shooting team), every puck carrier seen and the skaters on the ice."""
+    att = info.setdefault("so_attempts", [])
+    if not att or (att[-1]["round"], att[-1]["team"]) != (rnd, team):
+        if len(att) >= 120:
+            return
+        att.append(dict(round=rnd, team=team, f=frame, carriers=[], skaters=[]))
+    a = att[-1]
+    if car and car not in a["carriers"]:
+        a["carriers"].append(car)
+    for x in sk:
+        if x not in a["skaters"] and len(a["skaters"]) < 12:
+            a["skaters"].append(x)
+
+
 def genesis_game(rom, case, seed, folder, fast, full, w):
     import gen_ot_check as G
     from bot import DEFAULT_VERSION, Bot
@@ -79,7 +96,9 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
         e.setw(0xD050, 0)                        # 5-minute periods (the fixed builds start at 10)
     if case == "fight":
         e.setw(0xF080, 1)
-    if not G.into_play(e):
+    if case == "somode":
+        e.setw(0xD048, 4)                        # Shootout mode: no clock runs, so no into_play
+    elif not G.into_play(e):
         return dict(error="never reached play", options=opts)
     e.setl(0xD066, (0x2545F491 * (seed + 1)) & 0xFFFFFFFF or 1)
     info = dict(options=opts, teams=[h, a], pad1_team=e.w(0xC328), first_clock=e.w(0xC468),
@@ -107,6 +126,19 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
             info["shootout_round"] = e.w(0xD578)
             if frame % 120 == 0 and frame - info["shootout_first"]["f"] < 120 * 60:
                 e.screenshot(folder / f"so_{frame}.png")
+            if frame % 10 == 0 and scr == 0:
+                rec = e.b(R(14) + 0x61) if e.b(R(14) + 0x60) == 0 else None
+                car = [rec, e.b(R(rec) + 0x35), e.b(R(rec) + 0x66)] if rec is not None and rec < 12 else None
+                sk = [[k, e.b(R(k) + 0x35), e.b(R(k) + 0x66)] for k in range(12) if 1 <= e.b(R(k) + 0x35) <= 6]
+                so_log(info, e.w(0xD578), e.w(0xD594), car, sk, frame)
+        elif case == "somode" and "shootout_first" in info:
+            info.setdefault("so_off_f", frame)    # Shootout mode over (to the title): on 15 s (real), then stop
+            if frame % 120 == 0:
+                e.screenshot(folder / f"after_{frame}.png")
+            if frame - info["so_off_f"] > 900:
+                break
+        if "so_off_f" in info and frame - info["so_off_f"] > 900:
+            break                                # Shootout mode over: not on into another
         if gsp >= 4:                             # the game over, or a shootout after it: on until 15 s (real) quiet
             info.setdefault("over_f", frame)
             if frame - max(info["over_f"], info.get("shootout_last", 0)) > 900:
@@ -253,6 +285,11 @@ def snes_game(rom, case, seed, folder, fast, full, w):
             info["shootout_round"] = m.w(0x1D85)
             if frame % 120 == 0 and frame - info["shootout_first"]["f"] < 120 * 60:
                 e.screenshot(folder / f"so_{frame}.png")
+            if frame % 10 == 0 and not sf & 0x0801:
+                rec = m.w(0x0AE7) & 0xFF
+                car = [rec, s16(m.w(POS + 2 * rec)), m.w(0x12A3 + 2 * rec) & 0xFF] if rec < 12 else None
+                sk = [[k, s16(m.w(POS + 2 * k)), m.w(0x12A3 + 2 * k) & 0xFF] for k in range(12) if s16(m.w(POS + 2 * k)) > 0]
+                so_log(info, m.w(0x1D85), sk[0][0] // 6 if sk else None, car, sk, frame)   # the shooter's team
         if gsp >= 4:                             # the game over, or a shootout after it: on until 15 s (real) quiet
             info.setdefault("over_f", frame)
             if frame - max(info["over_f"], info.get("shootout_last", 0)) > 900:
