@@ -16,7 +16,8 @@ when the other's goes below. Penalties from the summary ($C5DC). A hang: nothing
 
 games ROM OUT GAMES [FIRST]: the computer against itself (as gen_fight_check: power-on, penalties On except offsides,
 line changes off, 5-minute periods, every fighting rating +$74 held at 14), one game per seed.
-NHL94_FIGHT_REAL=1: the rosters' own fighting ratings, not held at 14. OUT/games.jsonl: per
+NHL94_FIGHT_REAL=1: the rosters' own fighting ratings, not held at 14. NHL94_FIGHT_REAL=2: held at 14 so fights start,
+each fighter given his own rating back (read when he first appears) while pf2fight is set. OUT/games.jsonl: per
 game the fights, per fight its hits, punches, grabs, charges, knock-backs, length, the winner, its penalties.
 
 person ROM OUT GAMES [FIRST]: the same with pad 1 on the home team (idle in play). At each fight of pad 1's fighter,
@@ -42,6 +43,8 @@ OPTPEN, OPTLINE, PERLEN, SEED, CONT1, CONT2, GSP, CLOCK, SCREEN = 0xD056, 0xD058
 BASE, SZ, PENS, PENCNTDWN = 0xB04A, 0x80, 0xC5DC, 0xC3E6
 HELD = 0x1BEA                                       # SPAfheldM in chaos's tool (assfight's cmpi.w at $20062C)
 REAL_RATINGS = os.environ.get("NHL94_FIGHT_REAL") == "1"
+IN_FIGHT_REAL = os.environ.get("NHL94_FIGHT_REAL") == "2"   # held at 14 to start fights, the fighters' own once in one
+TRACE = os.environ.get("NHL94_FIGHT_TRACE") == "1"
 HANG = 3 * 60 * 60
 LIMIT = 150000
 
@@ -79,7 +82,7 @@ class Fight:
     def __init__(self, f, ks, e):
         self.f0, self.ks = f, ks
         self.d = dict(f=f, period=e.w(GSP), clock=e.w(CLOCK), records=ks, teams=[k // 6 for k in ks],
-                      rosters=[e.b(R(k) + 0x66) for k in ks], pad=[snap(e, k)["pad"] for k in ks], start_t3=None,
+                      rosters=[e.b(R(k) + 0x66) for k in ks], fgt=[e.b(R(k) + 0x74) for k in ks], pad=[snap(e, k)["pad"] for k in ks], start_t3=None,
                       hits=[], punches=[], grabs=[], charges=[0, 0], spa0=[snap(e, k)["spa"] for k in ks], frames=0)
         self.prev = [snap(e, k) for k in ks]
         self.pending = []                            # knock-backs waiting for their 16th frame
@@ -245,7 +248,7 @@ def play(rom, out, games, first, person):
             continue
         fights, done, cur, pens, seen = [], [], None, [], 0
         frame, mark, last, still, info = 0, 0, None, 0, dict(seed=seed, rom=Path(rom).name, options=opts)
-        tested = 0
+        tested, real, ring = 0, {}, []
         while frame < LIMIT and e.w(GSP) < 4:
             if frame % 60 == 0:
                 e.setw(CONT1, 1 if person else 0)
@@ -253,9 +256,18 @@ def play(rom, out, games, first, person):
                 if not person:
                     for k in range(12):
                         e.setb(R(k) + 0x62, e.b(R(k) + 0x62) & ~8)
-            if not REAL_RATINGS:
+            if IN_FIGHT_REAL:
+                for k in range(12):
+                    key = (k < 6, e.b(R(k) + 0x66))
+                    if key not in real:                  # first seen: setplayer's value, before any hold
+                        real[key] = e.b(R(k) + 0x74)
+                    e.setb(R(k) + 0x74, real[key] if e.b(R(k) + 0x63) & 1 else 14)
+            elif not REAL_RATINGS:
                 for k in range(12):
                     e.setb(R(k) + 0x74, 14)
+            if TRACE and frame % 120 == 0:              # NHL94_FIGHT_TRACE=1: the last 10 s (real) of states in memory
+                ring.append((frame, e.serialize()))
+                del ring[:-5]
             state = (e.w(CLOCK), e.w(GSP), e.b(SCREEN), e.w(R(14)), e.w(R(14) + 0x14), e.w(R(0)), e.w(R(6)))
             mark = mark + 1 if state == last else 0
             last = state
@@ -307,6 +319,9 @@ def play(rom, out, games, first, person):
         if cur is not None:
             fights.append(cur.finish(e))
         info.update(frames=frame, done=e.w(GSP) >= 4, score=[e.w(0xC6DA), e.w(0xCA3E)], penalties=pens)
+        if TRACE and max(e.w(0xC6DA), e.w(0xCA3E)) > 40:      # an end with nonsense in the score: keep the states before it
+            for fr, st in ring:
+                (out / f"trace_{seed}_{fr}.state").write_bytes(st)
         if not person:
             info["fights"] = fights
         else:

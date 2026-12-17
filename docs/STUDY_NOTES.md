@@ -14354,3 +14354,30 @@ and `snes_noflips_check.py person|compare|games|replay`.
   frames later (5.3 game s), a fresh A press 14 frames after it; on the Hold A build A kept held never opens it again.
   A tapped still never flips; B / C picks, B passes, shots and no-puck presses as on the first builds. 2 + 2 + 2 whole
   computer games, no hang.
+
+NOSE4Web's third fight moves builds (2026-12-17): nhl94_fight_moves3 (B1F8D9B6) and cdl12_fight_moves3 (B5438398),
+against moves2 only the fight code changed (about 160 bytes from $FFBBD; CDL 12 $1ED1E9) and the header checksum: the
+grab-back fix kept, the computer punching out of about one grab in three.
+- The computer's punch out of its grab landed after 88 of 321 grabs (27%; CDL 12 71 of 220, 32%; real ratings 37 of
+  125, 30%), against 288 of 290 on moves2. It goes on punching while holding (punches thrown with the other held after
+  79% of grabs, 42% on the baseline), but those land no more than on the baseline.
+- Computer games, ratings held at 14 (8 NHL '94, 4 CDL 12): fights a game 3.25 (CDL 12 4.25) against 3.25 on moves2
+  and 4.25 on the baseline; 1,802 frames a fight against 1,125 and 1,729; hits 20.5 against 26.9 and 19.4; punches
+  65 against 58 and 63; grabs 6.2 against 5.6 and 7.8; switches / (hits - 1) 0.74 against 0.83 and 0.68; knockouts 1
+  of 26 (CDL 12 0 of 17) against 26 of 26 and 4 of 34: with the grab punch rare again, fights run to their time as on
+  the baseline (lowest strengths left 0-7); hits by the home fighter 49% (52%).
+- A person's grab (six saved fight moments, A pressed at each of 39 frames, then C or B
+  5 frames after the hold): 78 grabs, every punch landed 6 frames after the hold, no hold ever mutual.
+- Real fighting ratings: `NHL94_FIGHT_REAL=2` holds every rating at 14 so fights start, and gives each fighter his own
+  rating back (read when he first appears) while pf2fight is set. 6 games, 16 fights (ratings mostly 2-4): every one a
+  knockout, 689 frames, 9.9 hits, 35 punches; the higher-rated fighter won 8 of 15.
+- One freeze: real ratings, seed 0, 3rd period 2:20, after the penalty picture of a home minor ($20; home's fighter
+  already in the box with offsetting majors). RAM from $C038 to $E05F overwritten over a few frames, the picture held
+  for good; the run read period 18556 and stopped. The same RAM played on retail NHL '94 and the baseline fight ROM
+  freezes at the same frame (55719), so the code that runs away is the original's, from a state the fight builds
+  reached. The stack a frame before held returns into SetPlList ($157A6) and TryAddPlayerToList ($158D4); no
+  setpersonel write outside the team (gen_skaters_check's counter). tmpdst then: home players 8 and 12 in the box as
+  $50F5 and $4022 (marked), 14 at 120; away 8 and 13 at $4022 and $40F5; boxlist home 22, 14, 26 and away 14, 24.
+  `NHL94_FIGHT_TRACE=1` keeps the last five states (one every 120 frames) when a game ends with a nonsense score.
+  A state 39 frames before the freeze replays it exactly; ones from 240-480 frames before freeze sooner than the game
+  did (51-63 frames after loading), so only the last is reliable.
