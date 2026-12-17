@@ -413,6 +413,12 @@ setup DIR` / `serve DIR ROM`):
 - Linux lets a program read only its own children's memory, so `bot_net.py serve` starts RetroArch itself.
 - A player's reset: RetroArch's host refuses a client's reset and drops the client. The bot then resets its host, so
   the player rejoins a fresh game; the Discord message should say so.
+- Save states for practice (tested 2026-12-17, two RetroArch 1.17 copies on one PC): a client's load (F4) is refused
+  by the host ("NETPLAY_CMD_LOAD_SAVESTATE from client") and the client is dropped, playing on alone from its state;
+  its save (F5) only writes a file on its own computer. The host's load works: the client followed within 0.04 s
+  (real), twice in a row, stayed connected and ran level. For practice the bot would load for the player: a pad
+  combination the game doesn't use, seen in the person's controller word, sent to its host as SAVE_STATE /
+  LOAD_STATE on the command port (a fixed slot; the bot reads the game afresh each frame). Not built yet.
 - Players: the host's netplay port is the only one to open (TCP; the UDP one is LAN discovery). The command and
   network-controller ports listen on every address, so the firewall (security group) must allow nothing else.
 - The cloud bundle: `netplay_linux.sh bundle DIR OUT.tar.gz` packs RetroArch, the core and the bot's code (11 MB);
