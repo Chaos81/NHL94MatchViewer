@@ -14255,3 +14255,17 @@ build: five different shooters a side in turn, the same 23 rounds as before, Sho
 The SNES 5-on-5 builds as before, a different skater each round: SA-1 fixed (away 17, 16, 6, 2, 11; home won the
 shootout 2-0, the game 4-3), the retail fighting build (home 17, 16, 6, 2 ...; away 15, 16, 7, 3 ...; away won the
 shootout 4-1, the game 7-6); both ended.
+
+Then NOSE4Web's goalie fix (shootout_goalie, 2026-12-17: NextShooter took the defending goalie from the team's last
+object, 5 or 11, but with fewer skaters setpersonel fills the objects from the first, so the goalie sits earlier;
+SetupPenaltyShot set up the empty object 11 with roster place $FF; now the object setpersonel gave the goalie
+position). gens 1-on-1, 2-on-2, 3-on-3: no crash, after a tied overtime or in Shootout mode. Every attempt one skater
+(the list's, in its order) against the other team's goalie (position 0, roster place 0; objects 1 / 7 in 1-on-1, 2 / 8
+in 2-on-2, 3 / 9 in 3-on-3). Tied games: 1-on-1 home 1-0 in round 10, the game 11-10; 3-on-3 away 1-0 in round 12,
+5-4; 2-on-2 0-0 after 40 rounds at the script's frame limit, and on another seed away 1-0 in round 58, 9-8; each to
+the game's end (gsp 4). Shootout mode: 1-on-1 "SHOOTOUT WON BY ANAHEIM" 1-0 after five rounds, 2-on-2 away 1-0 in
+round 12, 3-on-3 away 1-0 in round 42, each back to the title. Shootouts on these builds run long (mostly 0-0; the bot
+shoots for one side, the computer for the other). Ordinary penalty shots (`psforce`: every skater's breakaway flag
+held, so a foul that has one gives a penalty shot): 7 in 1-on-1 (3 goals), 20 in 2-on-2 (9), 15 in 3-on-3 (6), each
+against the team's goalie (in 3-on-3 object 2, 3 or 4 by the skaters on the ice), the goal counted a frame after the
+attempt flag ($C2F2 $0400) clears, no crash.

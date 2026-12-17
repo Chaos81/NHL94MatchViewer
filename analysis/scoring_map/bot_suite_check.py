@@ -17,7 +17,9 @@ $E708 = 0 where the build has it), `tie` (pen, and at 3 s left in the third peri
 shootout on builds that have one), `shootout` (tie, and the overtime's clock cut to 3 s at its start: a scoreless
 overtime, so the shootout comes), SNES `fighters` / `fighters_off` (penalties On / the menu's, every skater's fighting
 rating $1463 held at 14: McMarkis's 1 MB fights; `whistle` / `whistle_off` also pad 1's skater run into the nearest
-opponent, checking, after every whistle); Genesis `somode` (Play Mode 4, the game's own Shootout mode from Game Setup).
+opponent, checking, after every whistle); Genesis `somode` (Play Mode 4, the game's own Shootout mode from Game Setup), Genesis `psforce` (pen, and every
+skater's breakaway flag (pflags3 +$64 bit 1) held on, so a foul that has a penalty shot (PenShotPenalties) gives one;
+each penalty shot logged: BA_PS_flags $C2F2, team, skater and goalie SCnum, the score before and after).
 In a shootout each attempt's shooter is logged (`so_attempts`: round, the puck's carriers by record, position and roster
 place, and the skaters on the ice). 5-minute periods on the SNES are forced (clock held at 300 in periods 1-3, as
 cvc_record does); on the Genesis 5-minute periods (Optperlen $D050 = 0) in pen / fight / tie, the ROM's own in menu.
@@ -42,7 +44,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import lowload  # noqa: E402
 
 FPS = 60
-LIMIT = 100000
+LIMIT = int(os.environ.get("NHL94_SUITE_LIMIT", 100000))   # frames a game may run
 HANG = 3 * 60 * FPS
 
 
@@ -62,14 +64,19 @@ class Watch:
         self.last = key
 
 
-def so_log(info, rnd, team, car, sk, frame):
-    """A shootout attempt's shooter: per (round, shooting team), every puck carrier seen and the skaters on the ice."""
+def so_log(info, rnd, team, car, sk, frame, goalies=None, goals=None):
+    """A shootout attempt's shooter: per (round, shooting team), every puck carrier seen and the skaters on the ice
+    (and on the Genesis the goalies in play and the shootout goals as it started and last seen)."""
     att = info.setdefault("so_attempts", [])
     if not att or (att[-1]["round"], att[-1]["team"]) != (rnd, team):
         if len(att) >= 120:
             return
-        att.append(dict(round=rnd, team=team, f=frame, carriers=[], skaters=[]))
+        att.append(dict(round=rnd, team=team, f=frame, carriers=[], skaters=[], goalies=[], goals_at_start=goals))
     a = att[-1]
+    a["goals_last"] = goals
+    for x in goalies or []:
+        if x not in a["goalies"] and len(a["goalies"]) < 6:
+            a["goalies"].append(x)
     if car and car not in a["carriers"]:
         a["carriers"].append(car)
     for x in sk:
@@ -90,7 +97,7 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
     h, a = teams_for(seed)
     e.setw(0xC330, h)
     e.setw(0xC332, a)
-    if case in ("pen", "fight", "tie", "shootout"):
+    if case in ("pen", "fight", "tie", "shootout", "psforce"):
         e.setw(0xD056, 2)
         e.setw(0xD058, 1)
         e.setw(0xD050, 0)                        # 5-minute periods (the fixed builds start at 10)
@@ -130,7 +137,8 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
                 rec = e.b(R(14) + 0x61) if e.b(R(14) + 0x60) == 0 else None
                 car = [rec, e.b(R(rec) + 0x35), e.b(R(rec) + 0x66)] if rec is not None and rec < 12 else None
                 sk = [[k, e.b(R(k) + 0x35), e.b(R(k) + 0x66)] for k in range(12) if 1 <= e.b(R(k) + 0x35) <= 6]
-                so_log(info, e.w(0xD578), e.w(0xD594), car, sk, frame)
+                gl = [[k, e.b(R(k) + 0x66)] for k in range(12) if e.b(R(k) + 0x35) == 0 and e.b(R(k) + 0x66) != 0xFF]
+                so_log(info, e.w(0xD578), e.w(0xD594), car, sk, frame, gl, [e.w(0xD574), e.w(0xD576)])
         elif case == "somode" and "shootout_first" in info:
             info.setdefault("so_off_f", frame)    # Shootout mode over (to the title): on 15 s (real), then stop
             if frame % 120 == 0:
@@ -176,6 +184,24 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
         if case == "fight":
             for k in range(12):
                 e.setb(R(k) + 0x74, 14)
+        if case == "psforce":
+            for k in range(12):
+                if 1 <= e.b(R(k) + 0x35) <= 6:
+                    e.setb(R(k) + 0x64, e.b(R(k) + 0x64) | 2)
+            psf = e.w(0xC2F2)
+            pss = info.setdefault("penalty_shots", [])
+            if psf & 0x0400 and not getattr(w, "ps_on", False) and len(pss) < 40:
+                sk_, gk_ = e.w(0xD406), e.w(0xD408)
+                pss.append(dict(f=frame, period=gsp, clock=c, flags=psf, team=e.w(0xD404), skater=sk_, goalie=gk_,
+                                skater_pos_roster=[e.b(R(sk_) + 0x35), e.b(R(sk_) + 0x66)] if sk_ < 12 else None,
+                                goalie_pos_roster=[e.b(R(gk_) + 0x35), e.b(R(gk_) + 0x66)] if gk_ < 12 else None,
+                                score_before=[e.w(0xC6DA), e.w(0xCA3E)]))
+                e.screenshot(folder / f"ps_{frame}.png")
+            if pss and getattr(w, "ps_on", False) and not psf & 0x0400:
+                pss[-1].update(end_f=frame, score_after=[e.w(0xC6DA), e.w(0xCA3E)])
+            if pss and psf & 0x0400 and frame - pss[-1]["f"] in (120, 300):
+                e.screenshot(folder / f"ps_{frame}.png")
+            w.ps_on = bool(psf & 0x0400)
         if case == "shootout" and gsp == 3:
             info["ot_first"] = max(c, info.get("ot_first", 0))   # the overtime's clock at its top (set again at the faceoff)
         if case == "shootout" and evened and not info.get("ot_cut") and gsp == 3 and scr == 0 and 3 < c < info.get("ot_first", 0) - 1:
