@@ -14221,3 +14221,11 @@ computer scored once 4-on-3); the trial builds never did (27 games, 26 Genesis p
 single minor takes no one off (no power play) on both systems; in Genesis 2-on-2 a second one does, and that skater
 came back when the first ended. No shootout came: every overtime ended on a goal. Fights happened with Fighting on in
 every build but 1-on-1; none in the SNES retail fixed build (penalties Off or On).
+
+Then (the same day): NOSE4Web's 5-on-5 SA-1 build with the release fix (snes_sa1_5v5.smc), 3 games with penalties on:
+every served player came back at once (5-3 to 4-3 to 4-4 to 4-5 to 5-5 in play), never 6 skaters with a goalie in
+net, the pulled goalie as before (delayed calls, a late pull). `shootout` (the overtime's clock cut to 3 s once it
+runs) on the 1-on-1 trial builds and both fixed builds: the overtime ended scoreless and the game ended tied, straight
+to the QR code and the final menu: no shootout in these builds. `fighters` on snes_retail_fixed_improved_fighting
+(fighting ratings $1463 held at 9, pad 1 run into the nearest opponent with A after every whistle, penalties On and
+Off): no fight (pflags $0400 never set, no fighting major).
