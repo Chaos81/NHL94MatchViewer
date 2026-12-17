@@ -14269,3 +14269,35 @@ shoots for one side, the computer for the other). Ordinary penalty shots (`psfor
 held, so a foul that has one gives a penalty shot): 7 in 1-on-1 (3 goals), 20 in 2-on-2 (9), 15 in 3-on-3 (6), each
 against the team's goalie (in 3-on-3 object 2, 3 or 4 by the skaters on the ice), the goal counted a frame after the
 attempt flag ($C2F2 $0400) clears, no crash.
+
+## NOSE4Web's fight moves trial (2026-12-17)
+
+Three options against fights that go "bounce, hit, bounce, hit" (chaos's fight tool at $200000, NHL '94 Genesis):
+no knock-back (.cwd's add.w d0,Xvel(a3) at $2008A6 two NOPs), a charged punch (C held about half a second: a high
+punch for 2; temp2 +$42 bit 15 winding up, bit 14 charged, bit 13 a person's C held, low byte the frames), a punch out
+of a grab (C or B while grabbing; the computer 10 frames into its own grab). Builds: nhl94_fight_baseline (6E4568FA),
+nhl94_fight_moves (373C011B, differing from the baseline only at the hooks and new code at $FFAC6),
+cdl12_fight_moves (CF54C2BE). `analysis/scoring_map/gen_fight_moves_check.py games|person|trace`: computer games
+(penalties On except offsides, line changes off, 5-minute periods, fighting ratings +$74 held at 14) with every fight
+followed frame by frame, and pad-1 scenarios played from each fight's first ready moment.
+
+- Fights as before: 8 + 8 + 4 games, no hang; 34 fights on the baseline, 27 on moves, 12 on CDL 12; two fighting
+  majors ($26) a fight, instigators ($2A), the referee's box at the start on both builds.
+- No knock-back: the hit fighter's x 16 frames after a hit, away from the hitter: 14.3 px on average (up to 38) on the
+  baseline, -0.1 (up to 5) on moves, 0.0 (up to 4) on CDL 12.
+- Charged punch: a tap lands 1, C held 30+ frames and let go lands 2 (temp2 $A000 while held, $4000 once charged),
+  a hold lets go by itself at 119 frames, a hit taken while winding up or charged sets temp2 to 0 every time; on the
+  baseline temp2 stays 0 and any press is a 1. The computer: 6.5 charges a fight; 22 of 406 hits were 2s.
+- Punch out of a grab: barely works. In chaos's tool the held animation (SPAfheldM $1BEA) shows the grab's own frame
+  (SPFfight+4, +9 mirrored), so once the held fighter's frame reaches it, chkhit counts it as a landed grab and puts
+  the grabber into the held animation too, usually within 0-4 frames (both builds: mutual holds 143 of 387 grabs on
+  the baseline, 272 of 495 on moves). NOSE4Web's code needs the grabber in SPAfgrabM ($1BC8) against a held fighter:
+  a person's C or B in that window starts the punch, which the grab-back then cuts off (99 grabs from 3 fight states:
+  88 mutual at once, 11 one-sided for a few frames, no punch landed); the computer's punch at 10 frames landed 10
+  times in 27 fights on moves and 6 in 12 on CDL 12 (about one grab in 25). A fix: let chkhit's grab test run only
+  for a fighter in SPAfgrabM.
+- Against the baseline (computer games, both fighters at strength 14): fight length 1840 against 1729 frames (most
+  fights run to the same end, about 1800); hits 15.0 against 19.4 a fight, punches 72 against 63, grabs 14 against 8;
+  hits alternating between the fighters just as often (switches / (hits - 1) 0.68 on all three); knockouts 0 of 27
+  (moves) and 0 of 12 (CDL 12) against 4 of 34; fights a game 3.4 against 4.3; hits landed by the home fighter 50%
+  against 54%. With every rating held at 14 a knockout needs 15 hits, so the knockout counts are low on all builds.
