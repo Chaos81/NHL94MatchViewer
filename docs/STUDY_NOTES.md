@@ -14239,3 +14239,19 @@ SA-1 fixed, 3-on-3, 2-on-2 and the retail fighting build, 5 rounds, the game end
 1-on-1, goalies picked as the shooters (P. Roy vs G. Hebert), every attempt empty, 19 rounds at 0-0, then the end.
 1 MB fights (snes_retail_fixed_improved_fighting, ratings $1463 held at 14, no whistle runs): 2 fights with penalties On
 (the box as usual), 5 with penalties Off (fighting majors logged, nobody off the ice).
+
+Then NOSE4Web's shooter fix (shootout_shooters, 2026-12-17: an empty spot in a fewer-skater line had made shooter -1;
+now the line's skaters take turns; the 1 MB fights with penalties Off settled as intended, McMarkis's NHLPA 93 rule).
+Each attempt's shooter now logged (`so_attempts`: the puck's carriers and the skaters on the ice, by record, position
+and roster place); Genesis `somode` plays Shootout mode (Play Mode 4) from Game Setup. SNES: fixed. 1-on-1 the same
+skater every round (home roster place 5, away 2), 5 rounds, home won the shootout 2-1 and the game 11-10; 2-on-2 the
+two alternate; 3-on-3 three in turn, into sudden death; never a goalie, every game ended. Genesis: the shooter lists
+right (shootout RAM: homeshooters $D57A, awayshooters $D588, 6 words; 1-on-1 [5,5,5,5,5,0], 2-on-2 [5,3,5,3,5,0],
+3-on-3 [5,3,13,5,3,0]), but gens 1-on-1, 2-on-2 and 3-on-3 still crash at the first attempt, after a tied overtime and
+in Shootout mode alike: ADDRESS ERROR, PC $00015B9E, now address $0000BF4B. At the crash the home shooter's record is
+set (record 0, centre, roster place 5) and the defending goalie's (record 11) still roster place $FF, where the 5-on-5
+build gives it 0 each attempt: the goalie's set-up (`.setupgoalie`, `setplayer`) or just after it. The 5-on-5 fixed
+build: five different shooters a side in turn, the same 23 rounds as before, Shootout mode clean.
+The SNES 5-on-5 builds as before, a different skater each round: SA-1 fixed (away 17, 16, 6, 2, 11; home won the
+shootout 2-0, the game 4-3), the retail fighting build (home 17, 16, 6, 2 ...; away 15, 16, 7, 3 ...; away won the
+shootout 4-1, the game 7-6); both ended.
