@@ -45,7 +45,7 @@ class Watch:
     """Counts on the ice, logged at each change; fights; hang detection."""
 
     def __init__(self):
-        self.log, self.counts, self.fights = [], Counter(), []
+        self.log, self.counts, self.fights, self.pens = [], Counter(), [], []
         self.last, self.frame = None, 0
 
     def see(self, frame, period, clock, counts, shootout):
@@ -141,6 +141,8 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
         while majors < min(n, 60):
             at = 0xC5DC + 2 + 4 * majors
             code = e.b(at + 2)
+            w.pens.append(dict(f=frame, team=code >> 7, rule=code & 0x7F, roster=e.b(at + 3), period=e.w(0xC466),
+                               clock=e.w(0xC468)))
             if code & 0x7F in (0x26, 0x28):
                 w.fights.append(dict(f=frame, team=code >> 7, rule=code & 0x7F, roster=e.b(at + 3), period=e.w(0xC466)))
             majors += 1
@@ -170,8 +172,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
             M.play(e, "RIGHT w20", folder)
         M.play(e, "DOWN w20", folder)
     opts = dict(pen=m.w(OPTPEN), fights_E708=m.w(0xE708) if m.sa1 else None, sa1=m.sa1)
-    if (m.w(0x1C98), m.w(0x1C9A)) != (h, a):
-        return dict(error="teams not set", options=opts)
+    teams_set = (m.w(0x1C98), m.w(0x1C9A)) == (h, a)      # if not (a build whose menu the presses miss), the defaults
     if case in ("pen", "fight", "tie"):
         m.setw(OPTPEN, 2)
     if case == "fight" and m.sa1:
@@ -189,7 +190,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
     m.setw(SEED, (0x9E37 * (seed + 1)) & 0xFFFF or 1)
     m.setw(SEED + 2, (0x7F4A * (seed + 3)) & 0xFFFF or 1)
     team = 0 if m.w(CONT1TEAM) != 2 else 1
-    info = dict(options=opts, teams=[h, a], pad1_team=m.w(CONT1TEAM), first_clock=m.w(CLOCK),
+    info = dict(options=opts, teams=[h, a], teams_set=teams_set, pad1_team=m.w(CONT1TEAM), first_clock=m.w(CLOCK),
                 in_play_options=dict(pen=m.w(OPTPEN), fights_E708=m.w(0xE708) if m.sa1 else None), bot_version=SNES_VERSION)
     bot = SnesBot(team, SNES_VERSION)
     ram = memoryview(e.ram)
@@ -206,6 +207,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
         ram = Overlay()
     s16 = lambda v: v - 0x10000 if v & 0x8000 else v
     frame, stopped, still, mark, evened, fighting = 0, 0, 0, 0, False, set()
+    open_calls = set()
     while frame < LIMIT:
         c, gsp, sf = m.w(CLOCK), m.w(GSP), m.w(SFLAGS)
         state = (c, gsp, sf & 0x0801)
@@ -229,6 +231,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
             g = [sum(m.w(GOALS_P + 4 * p + 2 * t) for p in range(3)) for t in (0, 1)]
             lo = 0 if g[0] < g[1] else 1
             m.setw(GOALS_P + 8 + 2 * lo, m.w(GOALS_P + 8 + 2 * lo) + abs(g[0] - g[1]))
+            m.setw(0x178E + 2 * lo, m.w(0x178E + 2 * lo) + abs(g[0] - g[1]))     # the team-stat goals the game ends on
             evened = True
             info["evened"] = dict(f=frame, before=g)
         e.run(1, hold=hold)
@@ -249,6 +252,17 @@ def snes_game(rom, case, seed, folder, fast, full, w):
             sk = tuple(sum(pos[k] > 0 for k in range(t * 6, t * 6 + 6)) for t in (0, 1))
             gk = tuple(sum(pos[k] == 0 for k in range(t * 6, t * 6 + 6)) for t in (0, 1))
             w.see(frame, m.w(GSP), m.w(CLOCK), sk + gk, bool(m.w(SHOOT) & 0xFF))
+        if frame % 2 == 0:                          # penalty calls: each new (slot, number, object) in $15DE's buffer
+            seen = set()
+            for slot in range(0, 64, 2):
+                pair = m.w(0x15DE + slot)
+                code, obj = pair & 0xFF, (pair >> 8) & 0x7F
+                if code and obj < 12:
+                    seen.add((slot, code, obj))
+                    if (slot, code, obj) not in open_calls:
+                        w.pens.append(dict(f=frame, team=0 if obj < 6 else 1, rule=code, obj=obj, period=m.w(GSP),
+                                           clock=m.w(CLOCK)))
+            open_calls = seen
         now = {k for k in range(12) if m.w(PFLAGS + 2 * k) & 0x0400}
         for k in now - fighting:
             w.fights.append(dict(f=frame, team=0 if k < 6 else 1, obj=k, period=m.w(GSP), clock=m.w(CLOCK)))
@@ -275,7 +289,9 @@ def one(rom, out, case, seed):
         (folder / "capture.json").write_text(json.dumps({"blocks": [list(b) for b in mod.BLOCKS],
                                                          "recorded_by": "bot_suite_check", "system": mod.NAME}))
     info.update(rom=Path(rom).name, system=system, case=case, seed=seed, label=label,
-                on_ice=dict(w.counts.most_common()), changes=w.log, fights=w.fights)
+                on_ice=dict(w.counts.most_common()), changes=w.log, fights=w.fights, penalties=w.pens)
+    n = next((k for k in (1, 2, 3) if f"{k}v{k}" in Path(rom).name), 5)     # the build's skaters
+    info["over"] = [c for c in w.log if any(s_ > n and g for s_, g in zip(c["skaters"], c["goalies"]))]
     (out / f"{label}.json").write_text(json.dumps(info, indent=1))
     print(json.dumps({"label": label, "folder": str(folder) if mod else None}))
 

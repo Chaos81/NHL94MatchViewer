@@ -14207,3 +14207,17 @@ logged on both sides against one clock, the clocks matched to about 20 ms (real)
 - For people's games: the side that runs slower is the one whose opponent sees the jumps. Two people at 60 Hz
   monitors run nearly level; one at a slower rate (a 59.9 Hz screen, sync to exact content framerate, a busy machine)
   falls behind and their opponent sees them jump. Not yet measured between two people.
+
+## The bots on NOSE4Web's ROM suite (2026-12-16)
+
+`analysis/scoring_map/bot_suite_check.py`: one whole game of the bot from power-on per ROM and case (menu as the ROM
+starts, penalties on, fighting on, a tie evened at 3 s left), recorded and converted, with the skaters and goalies on
+the ice logged at every change and every penalty call. 26 games on the suite (Genesis retail, fixed / improved, 3-, 2-
+and 1-on-1; SNES retail, retail fixed with fighting, SA-1 fixed / improved, 3-, 2- and 1-on-1), then 27 on NOSE4Web's
+trial builds with the penalty-release fix. Every game ended, no hang, no bot error; the converter's goals and shots
+matched the game's (SNES shots often one fewer). The suite's fewer-skater builds put a released player back as an
+extra skater when his penalty had taken no one off (Genesis 1-on-2 in overtime, 2-on-3, 3-on-4 after fights; the
+computer scored once 4-on-3); the trial builds never did (27 games, 26 Genesis penalties). In the fewer-skater builds a
+single minor takes no one off (no power play) on both systems; in Genesis 2-on-2 a second one does, and that skater
+came back when the first ended. No shootout came: every overtime ended on a goal. Fights happened with Fighting on in
+every build but 1-on-1; none in the SNES retail fixed build (penalties Off or On).
