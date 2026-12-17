@@ -12,7 +12,9 @@ Fights are found by pf2fight (+$63 bit 0) on two records. Every frame of a fight
 animation (SPA +$58), x and its speed. Hits: temp3 dropping (by 1, or 2 for a charged punch), the victim, the hitter;
 knock-back: the victim's x 16 frames after the hit against his x at it (in the direction away from the hitter);
 grabs: SPA $1BEA (fheldM) on the held one; charging: temp2 bit 15 seen; the winner: the fighter whose temp3 stays >= 0
-when the other's goes below. Penalties from the summary ($C5DC). A hang: nothing moving for 3 minutes (real).
+when the other's goes below. Penalties from the summary ($C5DC). Each game also logs every skater gliding (SPA $050C)
+with SPAnum 8 or more (the one-timer catch's leftover that froze a game at a faceoff) and every change of the
+one-timer flag (pflags3 +$64 bit 3) with the animation then. A hang: nothing moving for 3 minutes (real).
 
 games ROM OUT GAMES [FIRST]: the computer against itself (as gen_fight_check: power-on, penalties On except offsides,
 line changes off, 5-minute periods, every fighting rating +$74 held at 14), one game per seed.
@@ -249,6 +251,7 @@ def play(rom, out, games, first, person):
         fights, done, cur, pens, seen = [], [], None, [], 0
         frame, mark, last, still, info = 0, 0, None, 0, dict(seed=seed, rom=Path(rom).name, options=opts)
         tested, real, ring = 0, {}, []
+        glide, glides, lastspa, flag_on, flag_events = {}, [], {}, {}, []
         while frame < LIMIT and e.w(GSP) < 4:
             if frame % 60 == 0:
                 e.setw(CONT1, 1 if person else 0)
@@ -265,6 +268,25 @@ def play(rom, out, games, first, person):
             elif not REAL_RATINGS:
                 for k in range(12):
                     e.setb(R(k) + 0x74, 14)
+            for k in range(12):                         # gliders past the glide's table (NOSE4Web's freeze, 2026-12-17)
+                r = R(k)
+                spa, num, fl3 = e.w(r + 0x58), e.w(r + 0x5A), e.b(r + 0x64)
+                was = glide.get(k)
+                if spa == 0x050C and 8 <= num < 0x8000 and e.b(r + 0x35) != 0xFF:
+                    if was is None:
+                        glide[k] = dict(rec=k, f=frame, spanum=num, flag=bool(fl3 & 8), before=lastspa.get(k),
+                                        period=e.w(GSP), clock=e.w(CLOCK), fo=[])
+                    elif e.w(0xBDAC) not in glide[k]["fo"]:
+                        glide[k]["fo"].append(e.w(0xBDAC))
+                elif was is not None:
+                    was["len"] = frame - was["f"]
+                    glides.append(glide.pop(k))
+                if spa != 0x050C:
+                    lastspa[k] = spa
+                on = bool(fl3 & 8)
+                if on != flag_on.get(k, False):
+                    flag_events.append((frame, k, on, spa, num))
+                    flag_on[k] = on
             if TRACE and frame % 120 == 0:              # NHL94_FIGHT_TRACE=1: the last 10 s (real) of states in memory
                 ring.append((frame, e.serialize()))
                 del ring[:-5]
@@ -319,6 +341,8 @@ def play(rom, out, games, first, person):
         if cur is not None:
             fights.append(cur.finish(e))
         info.update(frames=frame, done=e.w(GSP) >= 4, score=[e.w(0xC6DA), e.w(0xCA3E)], penalties=pens)
+        info["glides"] = glides + list(glide.values())
+        info["flag_events"] = flag_events[:400]
         if TRACE and max(e.w(0xC6DA), e.w(0xCA3E)) > 40:      # an end with nonsense in the score: keep the states before it
             for fr, st in ring:
                 (out / f"trace_{seed}_{fr}.state").write_bytes(st)

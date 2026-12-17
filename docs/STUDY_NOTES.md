@@ -14381,3 +14381,12 @@ grab-back fix kept, the computer punching out of about one grab in three.
   `NHL94_FIGHT_TRACE=1` keeps the last five states (one every 120 frames) when a game ends with a nonsense score.
   A state 39 frames before the freeze replays it exactly; ones from 240-480 frames before freeze sooner than the game
   did (51-63 frames after loading), so only the last is reliable.
+- NOSE4Web's reading of the freeze (from the state): the visiting centre ($B34A) glided (SPA $050C) with SPAnum 40
+  and the one-timer flag (pflags3 bit 3) on, left by collide94's one-timer catch (`move.w #$18,SPAnum(a2)`, $1520E /
+  $1527C, no check of the animation) and walked on by updateanim; at the faceoff assfaceoffpl made the big sprite frame
+  ($BDAC) 12, past FaceOffSprites' 0-11, and checkfo ($16044) wrote 8190 sprites from Satt ($C018) up. SPAnum 0 or 28
+  poked into the state: no freeze. He was so in every saved state from 480 frames before (the clock stopped at 2:20).
+  `analysis/glide_spanum_check.py` over every recorded Genesis game (62, 1.86 million samples): no skater ever glided
+  with SPAnum 8 or more and no $BDAC of 12 or more; gliding SPAnum is always 0, and the one-timer flag shows only on
+  one-timer animations ($092E, $07FC; once $0B24). gen_fight_moves_check.py now logs such glides and every change of
+  the flag in its games.
