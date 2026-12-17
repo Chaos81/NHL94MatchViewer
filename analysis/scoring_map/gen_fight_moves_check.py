@@ -114,6 +114,14 @@ class Fight:
                 self.pending.append((f + 16, i, hit))
                 if n["t3"] < 0 and d.get("loser") is None:
                     d["loser"], d["decided_f"] = i, f - self.f0
+        now_hits = [h for h in d["hits"] if h["f"] == f - self.f0]
+        if len(now_hits) == 2 and all(h["t3_after"] < 0 for h in now_hits) and d["punches"]:
+            # both below 0 in one frame: the knockout and the winner's temp3 set to -1 (.fall) at once, the winner on 0;
+            # the winner is the one who threw the last punch (2026-12-17: home was named the loser every time)
+            w = d["punches"][-1]["by"]
+            d["hits"] = [h for h in d["hits"] if not (h["f"] == f - self.f0 and h["victim"] == w)]
+            self.pending = [x for x in self.pending if not (x[0] == f + 16 and x[1] == w)]
+            d["loser"], d["double_minus"] = 1 - w, True
         for t, i, hit in [x for x in self.pending if x[0] == f]:
             hit["knock16"] = (now[i]["x"] - hit["x"]) * hit["away"]
         self.pending = [x for x in self.pending if x[0] > f]

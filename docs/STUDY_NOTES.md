@@ -14318,3 +14318,33 @@ with only the call at $300 NOPed (FE2F0057); CDL 12 moves2 has the NOPs.
   against 7.8; switches / (hits - 1) 0.83 against 0.68 (more back-and-forth, not less); fights a game 3.3 against 4.3;
   the home fighter landed 49% of hits, yet the away fighter won 20 of 26 knockouts (9 of 13 on CDL 12; both sides fell
   at exactly 15 points). Real fighting ratings (0-8 on the ice): no fights in 4 + 4 games on either build.
+
+Fight moves follow-up (2026-12-17): the rebuilt nhl94_fight_moves2 (16D6E639) and cdl12_fight_moves2 (89FFA38E) differ
+from trial 1 only at the header checksum and the grab fix (the run above used a scratch copy with retail's bytes at
+$1228C and four more places). The away fighter's 20 of 26 knockouts were the tracker's: in 19 of the 39 knockouts both
+fighters' temp3 went below 0 in one frame (the knockout and the winner's temp3 set to -1 at .fall, the winner on 0),
+and the tracker named the home fighter the loser by checking him first. Given to the last puncher (who matched the
+tracker's winner in 27 of 29 clean knockouts) they split 10 away, 9 home; all 39, 20 away and 19 home. Grabbing first
+made no difference (the first grabber won 20 of 39). gen_fight_moves_check.py now settles such a frame by the last punch.
+
+NOSE4Web's "No flip passes" (2026-12-17): nhl94_noflips (BD944D84), cdl12_noflips (FB260085), nhl95_noflips
+(A5D660AD), snes_retail_noflips (F850F46D), snes_sa1_noflips (63769C8E), snes_2mb_noflips (78C68166). Genesis: a hook
+at setpassmode's start ($BC06; '95 $844C0) drops sflags5 bit 3 (the A pass, which dopass lifts through OneTimerTarget)
+for a person's carrier; dopass's beq.w .noot a bra.w ($BC84; '95 $84528) for the computer's clears. SNES: doinput .18's
+Y branch a bne +0, chk4shot's bne over jmp StartDumpIn a bra. `gen_noflips_check.py person|compare|states95|games|replay`
+and `snes_noflips_check.py person|compare|games|replay`.
+- A person (the same moments on the original and the build, frame by frame): A tapped flips on the NHL '94 and CDL 12
+  originals in all 12 moments (the puck up to 55), never on the builds, in every zone, with the dpad held, line changes
+  Off and for the goalie; NHL '95 11 of 12 against 0; SNES Y 23 of 24 presses against 0. Shots, and A / B / C (SNES Y /
+  B / A) without the puck, identical frame for frame; B passes to the same receivers. NHL '95's fake shot (A in the
+  attacking zone) and drop pass (A with the dpad back) unchanged; A held opens the box on both. SNES: Select's box and
+  its Y / B / A picks the same on both. NHL '94 / CDL 12 builds: A held opens the line change box with the puck kept,
+  B and C picks work, but an A pick held 2 frames or more shuts the box for a frame and it opens again and stays (a
+  1-frame tap is fine); on the original the puck is gone by then (flipped when A is let go).
+- The computer, whole games (league settings; onetimerheight $D418 / '95 $D01C cleared while the puck is carried, so
+  a flip shows as its write; SNES dumpinplayer $0BA3): 6 + 6 NHL '94, 4 + 4 CDL 12, 4 + 4 NHL '95, 4 + 4 on each SNES
+  build, no hang. Flips a game on the originals 1.7, 1.2, 3.2; SNES dump-ins 4.8, 5.8 (SA-1), 4.0 (2 MB); none on any
+  build. Releases, shots, carry lengths and pucks lost within 40 frames alike. At each original flip saved and played
+  on the build: every Genesis one (28) an ordinary pass by the same carrier, nearly always on the same frame; the SNES
+  carrier (58) held on longer (median 34-93 frames against 7-21) and then passed, shot or let go, none still carrying
+  at 240 frames, the puck with the other side as often.
