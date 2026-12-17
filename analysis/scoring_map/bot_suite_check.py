@@ -16,7 +16,8 @@ On: Genesis $FFF080 = 1 and every player's fighting rating +$74 held at 14, gen_
 $E708 = 0 where the build has it), `tie` (pen, and at 3 s left in the third period the score evened: overtime and a
 shootout on builds that have one), `shootout` (tie, and the overtime's clock cut to 3 s at its start: a scoreless
 overtime, so the shootout comes), SNES `fighters` / `fighters_off` (penalties On / the menu's, every skater's fighting
-rating $1463 held at 9: McMarkis's 1 MB fights). 5-minute periods on the SNES are forced (clock held at 300 in periods 1-3, as
+rating $1463 held at 14: McMarkis's 1 MB fights; `whistle` / `whistle_off` also pad 1's skater run into the nearest
+opponent, checking, after every whistle). 5-minute periods on the SNES are forced (clock held at 300 in periods 1-3, as
 cvc_record does); on the Genesis 5-minute periods (Optperlen $D050 = 0) in pen / fight / tie, the ROM's own in menu.
 
 Writes OUT/captures/<label>/ (the recording), OUT/matches/<label>.js and OUT/<label>.json (the checks).
@@ -89,7 +90,8 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
     R = lambda k: 0xB04A + 0x80 * k
     while frame < LIMIT:
         scr, c, gsp = e.b(0xFFF7), e.w(0xC468), e.w(0xC466)
-        state = (scr, c, gsp)
+        state = (scr, c, gsp, e.w(0xD578), e.w(0xD574), e.w(0xD576), e.w(0xB04A + 14 * 0x80), e.w(0xB04A + 14 * 0x80 + 0x14))
+        # (the shootout's round and goals and the puck's place: the shootout runs with the clock and period still)
         still = still + 1 if (gsp, c) == last else 0
         mark = 0 if state != getattr(w, "state", None) else mark + 1
         w.state = state
@@ -102,6 +104,9 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
             info.setdefault("shootout_first", dict(f=frame, period=gsp))
             info["shootout_last"] = frame
             info["shootout_goals"] = [e.w(0xD574), e.w(0xD576)]
+            info["shootout_round"] = e.w(0xD578)
+            if frame % 120 == 0 and frame - info["shootout_first"]["f"] < 120 * 60:
+                e.screenshot(folder / f"so_{frame}.png")
         if gsp >= 4:                             # the game over, or a shootout after it: on until 15 s (real) quiet
             info.setdefault("over_f", frame)
             if frame - max(info["over_f"], info.get("shootout_last", 0)) > 900:
@@ -112,7 +117,9 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
             info["new_game_f"] = frame
             break
         hold = []
-        if so and scr == 0:                      # the shootout: the bot shoots (no START, which would pause)
+        if so and scr == 0 and mark > 300:      # the shootout's menus ("Start Shootout") count as play: when nothing
+            hold = [("START", "C", "A")[(mark // 300) % 3]] if mark % 120 < 4 else []   # moves, a press
+        elif so and scr == 0:                    # the shootout: the bot shoots (no START, which would pause)
             quiet = 0
             if bot:
                 try:
@@ -196,7 +203,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
         M.play(e, "DOWN w20", folder)
     opts = dict(pen=m.w(OPTPEN), fights_E708=m.w(0xE708) if m.sa1 else None, sa1=m.sa1)
     teams_set = (m.w(0x1C98), m.w(0x1C9A)) == (h, a)      # if not (a build whose menu the presses miss), the defaults
-    if case in ("pen", "fight", "tie", "shootout", "fighters"):
+    if case in ("pen", "fight", "tie", "shootout", "fighters", "whistle"):
         m.setw(OPTPEN, 2)
     if case == "fight" and m.sa1:
         m.setw(0xE708, 0)
@@ -208,7 +215,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
             break
         e.run(4, hold=["START"])
         e.run(60)
-    if case in ("pen", "fight", "tie", "shootout", "fighters"):
+    if case in ("pen", "fight", "tie", "shootout", "fighters", "whistle"):
         m.setw(OPTPEN, 2)
     m.setw(SEED, (0x9E37 * (seed + 1)) & 0xFFFF or 1)
     m.setw(SEED + 2, (0x7F4A * (seed + 3)) & 0xFFFF or 1)
@@ -233,7 +240,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
     open_calls = set()
     while frame < LIMIT:
         c, gsp, sf = m.w(CLOCK), m.w(GSP), m.w(SFLAGS)
-        state = (c, gsp, sf & 0x0801)
+        state = (c, gsp, sf & 0x0801, m.w(0x1D85), m.w(0x0D55 + 28), m.w(0x0DB7 + 28))   # + the shootout round, the puck
         mark = 0 if state != getattr(w, "state", None) else mark + 1
         w.state = state
         if mark > HANG:
@@ -244,6 +251,8 @@ def snes_game(rom, case, seed, folder, fast, full, w):
             info.setdefault("shootout_first", dict(f=frame, period=gsp))
             info["shootout_last"] = frame
             info["shootout_round"] = m.w(0x1D85)
+            if frame % 120 == 0 and frame - info["shootout_first"]["f"] < 120 * 60:
+                e.screenshot(folder / f"so_{frame}.png")
         if gsp >= 4:                             # the game over, or a shootout after it: on until 15 s (real) quiet
             info.setdefault("over_f", frame)
             if frame - max(info["over_f"], info.get("shootout_last", 0)) > 900:
@@ -255,7 +264,10 @@ def snes_game(rom, case, seed, folder, fast, full, w):
             break
         play = not sf & 0x0801 and (m.w(CLOCKSTOP) == 0 or sf & 0x0100 or so)
         hold = []
-        if case.startswith("fighters") and m.w(CLOCKSTOP) and not sf & 0x0801 and gsp < 3:
+        if so and mark > 300:                    # a shootout menu or wait: when nothing moves, a press
+            play = False
+            hold = [("START", "B", "A")[(mark // 300) % 3]] if mark % 120 < 4 else []
+        if case.startswith("whistle") and m.w(CLOCKSTOP) and not sf & 0x0801 and gsp < 3:
             # after a whistle, NOSE4Web's way to a 1 MB fight: pad 1's skater run into the nearest opponent, checking
             from bot import dir_to, pad as gpad
             xy = lambda k: (s16(m.w(0x0D55 + 2 * k)), s16(m.w(0x0DB7 + 2 * k)))
@@ -266,7 +278,7 @@ def snes_game(rom, case, seed, folder, fast, full, w):
                 k = min(them, key=lambda k: (xy(k)[0] - xy(me)[0]) ** 2 + (xy(k)[1] - xy(me)[1]) ** 2)
                 hold = gpad(dir_to(xy(k)[0] - xy(me)[0], xy(k)[1] - xy(me)[1])) + (["A"] if frame % 12 < 3 else [])
                 info["whistle_runs"] = info.get("whistle_runs", 0) + 1
-        elif bot and play:
+        if bot and play:
             try:
                 hold = bot.step(m)
             except Exception:
@@ -277,9 +289,9 @@ def snes_game(rom, case, seed, folder, fast, full, w):
         if case == "shootout" and evened and not info.get("ot_cut") and gsp == 3 and not m.w(CLOCKSTOP) and 3 < c < info.get("ot_first", 0) - 1:
             m.setw(CLOCK, 3)
             info["ot_cut"] = dict(f=frame, clock=c)
-        if case == "fighters" or case == "fighters_off":   # every skater's fighting rating ($1463) held at 9
-            for k in range(12):                            # (fight_time_check --fighters=9: McMarkis's 1 MB fights)
-                m.setw(0x1463 + 2 * k, 9)
+        if case in ("fighters", "fighters_off", "whistle", "whistle_off"):   # every skater's fighting rating ($1463)
+            for k in range(12):                  # held at 14 (fight_time_check --fighters: McMarkis's 1 MB fights come
+                m.setw(0x1463 + 2 * k, 14)       # from checks in play that knock a player down; 9 brought none)
         if case in ("tie", "shootout") and not evened and gsp == 2 and 0 < c <= 3 and not m.w(CLOCKSTOP):
             g = [sum(m.w(GOALS_P + 4 * p + 2 * t) for p in range(3)) for t in (0, 1)]
             lo = 0 if g[0] < g[1] else 1

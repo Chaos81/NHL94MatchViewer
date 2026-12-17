@@ -14229,3 +14229,13 @@ runs) on the 1-on-1 trial builds and both fixed builds: the overtime ended score
 to the QR code and the final menu: no shootout in these builds. `fighters` on snes_retail_fixed_improved_fighting
 (fighting ratings $1463 held at 9, pad 1 run into the nearest opponent with A after every whistle, penalties On and
 Off): no fight (pflags $0400 never set, no fighting major).
+
+Then NOSE4Web's suite with "A shootout after one overtime" (suite_shootouts): a tie at 3 s left (score words evened)
+played into one overtime ends on a goal (Genesis fixed, gens 1-on-1, SNES SA-1 fixed, SNES 1-on-1). With the overtime
+held scoreless (`shootout`: its clock cut to 3 s once running; the shootout's "Start Shootout" menu counts as play, so
+START / C / A are pressed when nothing moves): Genesis 5-on-5 fixed, a shootout of 23 rounds, the game ended; Genesis
+3-on-3, 2-on-2 and 1-on-1, ADDRESS ERROR (PC $00015B9E, address $0000C26F) as the shootout starts, every time; SNES
+SA-1 fixed, 3-on-3, 2-on-2 and the retail fighting build, 5 rounds, the game ended, the box-score QR read clean; SNES
+1-on-1, goalies picked as the shooters (P. Roy vs G. Hebert), every attempt empty, 19 rounds at 0-0, then the end.
+1 MB fights (snes_retail_fixed_improved_fighting, ratings $1463 held at 14, no whistle runs): 2 fights with penalties On
+(the box as usual), 5 with penalties Off (fighting majors logged, nobody off the ice).
