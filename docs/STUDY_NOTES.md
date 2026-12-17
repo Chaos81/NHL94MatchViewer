@@ -14390,3 +14390,10 @@ grab-back fix kept, the computer punching out of about one grab in three.
   with SPAnum 8 or more and no $BDAC of 12 or more; gliding SPAnum is always 0, and the one-timer flag shows only on
   one-timer animations ($092E, $07FC; once $0B24). gen_fight_moves_check.py now logs such glides and every change of
   the flag in its games.
+- Computer games with the glide watch (6 baseline fight ROM, real ratings as `NHL94_FIGHT_REAL=2`; 8 retail): no
+  skater glided with SPAnum 8 or more. The one-timer flag was set 432 times on a one-timer animation ($092E 230,
+  $07FC 197 ...) and 4 times on another ($1776, $0662, $078A, $0694, SPAnum 0-4), each cleared on the glide 2-34
+  frames later; 424 of 432 clears came on the glide ($050C). The frozen game's leftover wasn't seen again.
+- The baseline fight ROM with real ratings: 3.0 fights a game, 17 of 18 knockouts, 756 frames, 10.9 hits, 35.6
+  punches, 5.3 grabs, alternation 0.67; the higher-rated won 12 of 17; KO winners 10 away, 7 home. Trial 3 with real
+  ratings (above): 2.7, 16 of 16, 689, 9.9, 35.1, 3.9, 0.75; 8 of 15; 8 and 8.
