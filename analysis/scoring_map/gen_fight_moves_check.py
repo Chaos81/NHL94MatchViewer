@@ -15,7 +15,8 @@ grabs: SPA $1BEA (fheldM) on the held one; charging: temp2 bit 15 seen; the winn
 when the other's goes below. Penalties from the summary ($C5DC). A hang: nothing moving for 3 minutes (real).
 
 games ROM OUT GAMES [FIRST]: the computer against itself (as gen_fight_check: power-on, penalties On except offsides,
-line changes off, 5-minute periods, every fighting rating +$74 held at 14), one game per seed. OUT/games.jsonl: per
+line changes off, 5-minute periods, every fighting rating +$74 held at 14), one game per seed.
+NHL94_FIGHT_REAL=1: the rosters' own fighting ratings, not held at 14. OUT/games.jsonl: per
 game the fights, per fight its hits, punches, grabs, charges, knock-backs, length, the winner, its penalties.
 
 person ROM OUT GAMES [FIRST]: the same with pad 1 on the home team (idle in play). At each fight of pad 1's fighter,
@@ -28,6 +29,7 @@ Each scenario: temp2 frame by frame (bits, wound-up count), the first hit's size
 held fighter's punches. Then the fight is played on with pad 1 idle. OUT/person.jsonl.
 
 python gen_fight_moves_check.py games|person ROM OUT GAMES [FIRST]"""
+import os
 import json
 import sys
 from pathlib import Path
@@ -39,6 +41,7 @@ from emu import Emu
 OPTPEN, OPTLINE, PERLEN, SEED, CONT1, CONT2, GSP, CLOCK, SCREEN = 0xD056, 0xD058, 0xD050, 0xD066, 0xC328, 0xC32A, 0xC466, 0xC468, 0xFFF7
 BASE, SZ, PENS, PENCNTDWN = 0xB04A, 0x80, 0xC5DC, 0xC3E6
 HELD = 0x1BEA                                       # SPAfheldM in chaos's tool (assfight's cmpi.w at $20062C)
+REAL_RATINGS = os.environ.get("NHL94_FIGHT_REAL") == "1"
 HANG = 3 * 60 * 60
 LIMIT = 150000
 
@@ -242,8 +245,9 @@ def play(rom, out, games, first, person):
                 if not person:
                     for k in range(12):
                         e.setb(R(k) + 0x62, e.b(R(k) + 0x62) & ~8)
-            for k in range(12):
-                e.setb(R(k) + 0x74, 14)
+            if not REAL_RATINGS:
+                for k in range(12):
+                    e.setb(R(k) + 0x74, 14)
             state = (e.w(CLOCK), e.w(GSP), e.b(SCREEN), e.w(R(14)), e.w(R(14) + 0x14), e.w(R(0)), e.w(R(6)))
             mark = mark + 1 if state == last else 0
             last = state

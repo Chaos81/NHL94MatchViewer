@@ -14301,3 +14301,20 @@ followed frame by frame, and pad-1 scenarios played from each fight's first read
   hits alternating between the fighters just as often (switches / (hits - 1) 0.68 on all three); knockouts 0 of 27
   (moves) and 0 of 12 (CDL 12) against 4 of 34; fights a game 3.4 against 4.3; hits landed by the home fighter 50%
   against 54%. With every rating held at 14 a knockout needs 15 hits, so the knockout counts are low on all builds.
+
+NOSE4Web's second fight moves builds (2026-12-17): nhl94_fight_moves2 (0F9EF806) and cdl12_fight_moves2 (606CA66C),
+chkhit's .grab at $20074A now a jsr to code that takes hold only for a fighter in SPAfgrabM ($1BC8), any other leaving
+through .ex ($20070E). nhl94_fight_moves2 never started: its power-on code calls NHL '94's own checksum at $300 again
+(jsr $FFAC0: the first 1 MB summed as longwords against $8AB9F121, else a coloured screen and a loop at $FFB0E), which
+trial 1 had as three NOPs, and the build changes the first megabyte; it also has retail's bytes at $1228C, $12874,
+$12900, $12A42 and $12A68, where the baseline and both trial-1 builds have NOSE4Web's changes. Played as a scratch copy
+with only the call at $300 NOPed (FE2F0057); CDL 12 moves2 has the NOPs.
+- No mutual holds: none in 290 computer grabs (moves2) and 187 (CDL 12); a person's grab then C or B 5 frames in landed
+  232 of 234 times from three fight states (no grab ever mutual), 6-7 frames after the hold, 1 point each.
+- The computer's punch out of its grab landed after 288 of 290 grabs (moves2) and 186 of 187 (CDL 12), about 11 a fight.
+- Fights as before: 8 + 4 games, no hang, every game to its end; every knockout gave the loser's $28 and both majors.
+- Against the baseline (computer games, ratings held at 14): every fight ended in a knockout (26 of 26; CDL 12 13 of
+  15) against 4 of 34; 1,125 frames a fight against 1,729; hits 26.9 against 19.4, punches 58 against 63, grabs 5.6
+  against 7.8; switches / (hits - 1) 0.83 against 0.68 (more back-and-forth, not less); fights a game 3.3 against 4.3;
+  the home fighter landed 49% of hits, yet the away fighter won 20 of 26 knockouts (9 of 13 on CDL 12; both sides fell
+  at exactly 15 points). Real fighting ratings (0-8 on the ice): no fights in 4 + 4 games on either build.
