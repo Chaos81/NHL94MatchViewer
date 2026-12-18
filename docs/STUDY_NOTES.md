@@ -14358,6 +14358,14 @@ and `snes_noflips_check.py person|compare|games|replay`.
   frames later (5.3 game s), a fresh A press 14 frames after it; on the Hold A build A kept held never opens it again.
   A tapped still never flips; B / C picks, B passes, shots and no-puck presses as on the first builds. 2 + 2 + 2 whole
   computer games, no hang.
+- The computer's clears (NOSE4Web's question, 2026-12-17): the 28 saved Genesis flip moments (NHL '94 10, CDL 12 5,
+  NHL '95 13) were all clears from the computer's own zone; each played 180 frames on the original and the build (the
+  same carrier, the same release frame). Heading more than 45 degrees off straight up-ice 2 against 19, back toward
+  its own net (over 90) 0 against 7; the puck still in its own zone 60 frames on 4 against 22; the other side on the
+  puck at 120 frames 2 against 7, and in the clearing team's zone at 180 frames 0 against 3 (its own team 0 against 7
+  at 120). dopass's bra.w makes the clear an ordinary pass in whatever passdir holds; OneTimerTarget sent it up-ice.
+  Just before the clear 9 of the 28 carriers faced their own net and 4 sideways, so passdir = facedir could still
+  send some back; up-ice by pfgoal suggested instead.
 
 NOSE4Web's third fight moves builds (2026-12-17): nhl94_fight_moves3 (B1F8D9B6) and cdl12_fight_moves3 (B5438398),
 against moves2 only the fight code changed (about 160 bytes from $FFBBD; CDL 12 $1ED1E9) and the header checksum: the
@@ -14372,6 +14380,12 @@ grab-back fix kept, the computer punching out of about one grab in three.
   the baseline (lowest strengths left 0-7); hits by the home fighter 49% (52%).
 - A person's grab (six saved fight moments, A pressed at each of 39 frames, then C or B
   5 frames after the hold): 78 grabs, every punch landed 6 frames after the hold, no hold ever mutual.
+- A person's tap against the computer's punch (2026-12-17, NOSE4Web's question; the six saved fight moments, the idle
+  opponent held 19 px away, the gap at the computer's hits: in `person`'s scenarios he drifted out of reach, so none
+  of those presses landed): the baseline hits 9 frames after any press (8 on the wind-up frame 852 / 857, then the
+  hit frame), the computer's ordinary punch the same 8 + 1 on both ROMs. Trial 3: C held 1-3 frames hits after 6,
+  3 frames (0.05 s real) sooner than the computer's or the baseline's; held 6 after 8, held 12 after 14 (an uncharged
+  hold waits for the release, then 2), held 40 a 2 after 42-43. 24 presses each, every one landed.
 - Real fighting ratings: `NHL94_FIGHT_REAL=2` holds every rating at 14 so fights start, and gives each fighter his own
   rating back (read when he first appears) while pf2fight is set. 6 games, 16 fights (ratings mostly 2-4): every one a
   knockout, 689 frames, 9.9 hits, 35 punches; the higher-rated fighter won 8 of 15.
