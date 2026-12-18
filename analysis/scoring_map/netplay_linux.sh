@@ -117,6 +117,7 @@ EOF
 
 bundle() {
     # packed straight from where the files are (nothing copied or deleted); the repo's commit beside OUT
+    # (retroarch_client: a test's second copy of RetroArch, not for the host)
     local dir="$1" out="$2" repo
     repo="$(cd "$HERE/../.." && pwd)"
     local bot=()
@@ -125,7 +126,7 @@ bundle() {
             snes_plays.json; do
         bot+=("analysis/scoring_map/$f")
     done
-    tar -czf "$out" \
+    tar -czf "$out" --exclude=retroarch_client \
         -C "$dir" RetroArch-Linux-x86_64/squashfs-root ra/cores/genesis_plus_gx_libretro.so \
             ra/info/genesis_plus_gx_libretro.info ra/cores/snes9x_libretro.so ra/info/snes9x_libretro.info \
         -C "$repo" --transform 's,^analysis/,repo/analysis/,;s,^tools/,repo/tools/,' "${bot[@]}" \
