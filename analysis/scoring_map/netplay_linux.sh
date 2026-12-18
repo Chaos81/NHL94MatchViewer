@@ -7,7 +7,8 @@
 #   netplay_linux.sh serve DIR ROM [VERSION]   start the sound device, then bot_net.py serve (it starts RetroArch);
 #       from a bundle unpacked at DIR, DIR/repo/analysis/scoring_map/netplay_linux.sh serve DIR ROM
 #   Environment: NHL94_NET_PORT (55435), NHL94_NET_PASSWORD (a session's netplay password; none if unset),
-#   NHL94_NET_SYSTEM (genesis or snes: Genesis Plus GX and GENS Bot, or Snes9x and SNES Bot).
+#   NHL94_NET_SYSTEM (genesis or snes: Genesis Plus GX and GENS Bot, or Snes9x and SNES Bot),
+#   NHL94_NET_PRACTICE (1: on the Genesis the person holds A to save a moment and taps A to go back to it).
 #
 # Why each piece (BOT_PLAN "Playing the bot online", STUDY_NOTES "Netplay rewinds"):
 # - Genesis Plus GX declares its save states platform-dependent (RETRO_SERIALIZATION_QUIRK_PLATFORM_DEPENDENT), and
@@ -51,6 +52,8 @@ video_vsync = "false"
 vrr_runloop_enable = "false"
 libretro_directory = "$dir/ra/cores"
 libretro_info_path = "$dir/ra/info"
+savestate_directory = "$dir/ra/states"
+savestate_auto_index = "false"
 log_to_file = "true"
 log_dir = "$dir/ra/logs"
 log_to_file_timestamp = "false"
@@ -143,7 +146,7 @@ serve() {
         snes) core="$dir/ra/cores/snes9x_libretro.so" ;;
         *) echo "netplay_linux.sh: unknown NHL94_NET_SYSTEM=$NHL94_NET_SYSTEM" >&2; exit 2 ;;
     esac
-    mkdir -p "$dir/ra/logs" "$dir/pulse"
+    mkdir -p "$dir/ra/logs" "$dir/ra/states" "$dir/pulse"
     write_cfg "$dir"
     unset PULSE_SERVER DISPLAY WAYLAND_DISPLAY
     export PULSE_RUNTIME_PATH="$dir/pulse"
@@ -159,5 +162,5 @@ case "${1:-}" in
     setup) setup "$(realpath -m "$2")" ;;
     bundle) bundle "$(realpath "$2")" "$(realpath -m "$3")" ;;
     serve) serve "$(realpath -m "$2")" "$(realpath "$3")" "${4:-}" ;;
-    *) sed -n '2,11p' "$0"; exit 1 ;;
+    *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

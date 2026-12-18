@@ -418,7 +418,12 @@ setup DIR` / `serve DIR ROM`):
   its save (F5) only writes a file on its own computer. The host's load works: the client followed within 0.04 s
   (real), twice in a row, stayed connected and ran level. For practice the bot would load for the player: a pad
   combination the game doesn't use, seen in the person's controller word, sent to its host as SAVE_STATE /
-  LOAD_STATE on the command port (a fixed slot; the bot reads the game afresh each frame). Not built yet.
+  LOAD_STATE on the command port (a fixed slot; the bot reads the game afresh each frame). Built 2026-12-18 (the
+  user's design, `bot_net.py` Practice, NHL94_NET_PRACTICE=1): hold A half a second (real) in play to save the moment,
+  tap A to go back to it. Only on ROMs where A doesn't flip the puck for a person (NOSE4Web's no-flips hook, which the
+  host looks for in the ROM itself); nothing happens before a first save; a new person starts without the last one's.
+  Tested from the bundle with a scripted player, also with 40 ms (real) of delay each way: 270 taps of 40-120 ms
+  (real), every one back to the saved moment (players and puck within 3), one save a hold, never dropped.
 - Visitors (fixed 2026-12-18): the port is open to the internet, and any dropped connection (a port scan, the
   launcher's own check, a wrong password, a spectator leaving) once counted as the opponent leaving: the bot let go
   of its controller, in mid-game for good. Now only the person holding the other controller counts, by the nickname

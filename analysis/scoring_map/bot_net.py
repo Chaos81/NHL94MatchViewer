@@ -295,8 +295,66 @@ class Ports:
         return None
 
 
-def run(folder, version, system="genesis", host=None):
-    """host: serve's RetroArch (a Popen): attached to by its pid, and the bot stops if it exits."""
+class Practice:
+    """A moment to play over and over (2026-12-18, the user; NHL94_NET_PRACTICE=1, Genesis, for ROMs where A doesn't
+    flip the puck): the person holds A half a second to save the moment, taps A to go back to it. The host saves and
+    loads, through its command port: RetroArch sends a host's loaded state to every player, and drops a client that
+    loads one itself. Real seconds, not frames: a load sets the game's counter back. The person's buttons are read from
+    the game's memory, where a netplay rewind shows older frames for an instant, so A is up only once it has stayed up
+    for UP; and after a load it must be up for REST before a press counts (the saved moment has A held)."""
+    HOLD, TAP, UP, REST = 0.5, 0.35, 0.06, 0.25
+
+    def __init__(self, cmd):
+        self.cmd, self.who, self.saved = cmd, None, False
+        self.down = self.last = None                    # the press's first and latest moment with A down
+        self.blocked, self.clear = False, None          # no press counts until A has been up for REST
+
+    def step(self, a, play, person, now):
+        """a: A down in the person's controller word. Returns "save", "load" or None, the command sent."""
+        if person != self.who:                          # another person (or port): the last one's moment is gone
+            self.who, self.saved, self.down, self.blocked, self.clear = person, False, None, True, None
+        if person is None:
+            return None
+        if self.blocked:
+            if a:
+                self.clear = None
+            elif self.clear is None:
+                self.clear = now
+            elif now - self.clear >= self.REST:
+                self.blocked = False
+            return None
+        if a:
+            if self.down is None:
+                self.down = now
+            self.last = now
+            if now - self.down >= self.HOLD:
+                self.down, self.blocked, self.clear = None, True, None
+                if play:
+                    self.saved = True
+                    self.cmd.send("SAVE_STATE")
+                    return "save"
+            return None
+        if self.down is not None and now - self.last >= self.UP:
+            tap, self.down = self.last - self.down <= self.TAP, None
+            if tap and self.saved:
+                self.blocked, self.clear = True, None
+                self.cmd.send("LOAD_STATE")
+                return "load"
+        return None
+
+
+def no_flips(rom):
+    """Whether A doesn't flip the puck for a person on this ROM: NOSE4Web's hook, a jsr at setpassmode's start ($BC06,
+    where the game has move.b facedir(a3),passdir) whose code tests sflags5 bit 3 ($C2F6), the A pass."""
+    if not rom:
+        return False
+    d = Path(rom).read_bytes()
+    at = int.from_bytes(d[0xBC08:0xBC0C], "big")
+    return d[0xBC06:0xBC08] == b"\x4e\xb9" and d[at:at + 6] == bytes.fromhex("08380003c2f6")
+
+
+def run(folder, version, system="genesis", host=None, rom=None):
+    """host: serve's RetroArch (a Popen): attached to by its pid, and the bot stops if it exits; rom: its ROM's file."""
     folder = Path(folder)
     sysm = system_for(system)
     if host is not None:
@@ -338,6 +396,15 @@ def run(folder, version, system="genesis", host=None):
     BL.log_session("start", sysm.label(version))
     bot, team, last_frame, waiting = None, None, None, None
     pace, back = [], [0]
+    practice = None
+    if os.environ.get("NHL94_NET_PRACTICE") == "1":
+        if sysm.name == "genesis" and no_flips(rom):
+            practice = Practice(cmd)
+        else:
+            print("no practice: on this ROM A flips the puck (or it isn't NHL '94 Genesis)", flush=True)
+    if practice:
+        print("practice: the person holds A to save a moment, taps A to go back to it", flush=True)
+    seen_a = [False, time.perf_counter()]
     said = ports.make_room()
     if said:
         print("  " + said, flush=True)
@@ -353,6 +420,20 @@ def run(folder, version, system="genesis", host=None):
                 print(("  " + said + "   <- " if said else "  log: ") + line.split("] ", 2)[-1][:120], flush=True)
             try:
                 frame = sysm.frame(emu)
+                if practice:                            # at every look: the counter stands still on some screens
+                    who = ports.person if ports.person in (1, 2) else None
+                    a = who is not None and bool(BL.byte(emu, 0xBEEF + 2 * (who - 1)) & BL.BITS["A"])
+                    if DEBUG:                           # every change of A as it is seen, and how late the look was
+                        look = time.perf_counter()
+                        if a != seen_a[0] or look - seen_a[1] > 0.05:
+                            print(f"A {'down' if a else 'up'} at {time.time():.3f}, {1000 * (look - seen_a[1]):.0f} ms after "
+                                  f"the last look; blocked {practice.blocked}, screen {BL.byte(emu, 0xFFF7):02X}", flush=True)
+                        seen_a[:] = [a, look]
+                    did = practice.step(a, waiting is None and bot is not None, who, time.perf_counter())
+                    if did:
+                        print(f"practice: {did} (clock {BL.word(emu, 0xC468)})", flush=True)
+                    if did == "load":
+                        bot = None                      # a fresh start for the bot too: no plan from the other moment
                 if frame == last_frame:
                     time.sleep(0.001)
                     continue
@@ -512,7 +593,7 @@ def main():
         try:
             from bot import DEFAULT_VERSION
             run(folder, int(sys.argv[6]) if len(sys.argv) > 6 else DEFAULT_VERSION,
-                "snes" if "snes9x" in Path(core).name.lower() else "genesis", host)
+                "snes" if "snes9x" in Path(core).name.lower() else "genesis", host, rom)
         finally:
             host.terminate()
         return
