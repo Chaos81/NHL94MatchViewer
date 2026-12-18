@@ -14375,7 +14375,7 @@ and `snes_noflips_check.py person|compare|games|replay`.
   presses without the puck identical frame for frame; B passes the same receiver and release frame every time, some
   skater positions up to 7 off later (the hook's extra instructions), 1-on-1 identical. The computer: the saved clears
   (NHL '94 10, '95 13) the same flip and outcome on both ROMs; 3 whole games a ROM: 1-on-1 and '95 identical carry for
-  carry ('95 11 flips, 1-on-1 none), retail diverging (9 flips against 12), no hang. The Genesis bot: 2 whole games on
+  carry ('95 11 flips, 1-on-1 none), retail diverging (6 flips against 12), no hang. The Genesis bot: 2 whole games on
   each NHL '94 build, no hang or error, and both hosted from the cloud bundle with a scripted player joining.
 
 NOSE4Web's third fight moves builds (2026-12-17): nhl94_fight_moves3 (B1F8D9B6) and cdl12_fight_moves3 (B5438398),
