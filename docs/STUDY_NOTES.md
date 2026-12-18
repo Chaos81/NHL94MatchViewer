@@ -13964,11 +13964,12 @@ the game watch now logs Blocked Shots' counts and every clearing of sf2shot with
   the 2 SNES games (less the goals with bit 5, as the map's SHOTS column counts). Goals equal in all. Every entry
   within 2 px of its shooter, except goals credited without a shot, which sit at the scorer (as before); nothing noted
   with the clock stopped except such goals, noted in the frame the goal stops it.
-- **Stick saves** (`stick`: 360 scripted shots at the top net with the goalie in it, the same moment and seeds on
-  each ROM): on retail 108 of them never counted as shots. On CDL12 79 of those became saves, each +1 in Game Stats
-  and a SAVE on the map; over all 360 shots on both builds the map's SAVE + GOAL equals Game Stats' change exactly. (The
-  nhl94 build's scripted moment let in 132 goals where retail let in 2-ish: its play before the moment differs, so its
-  goalie probably stood elsewhere; the 18 natural games scored normally. Not looked into further.)
+- **Stick saves** (`stick`: 360 scripted shots at the top net with the goalie in it, the same moment and seeds on each
+  ROM): on retail 108 of them never counted as shots. On CDL12 79 of those became saves, each +1 in Game Stats and a
+  SAVE on the map; over all 360 shots on both builds the map's SAVE + GOAL equals Game Stats' change exactly. (The
+  nhl94 build's scripted moment let in 136 goals (4 of them after a save) where retail let in 2 and CDL12 3: its play
+  before the moment differs, so its goalie probably stood elsewhere; the 18 natural games scored normally. Not looked
+  into further.)
 - **Blocks:** Blocked Shots' totals agree with the map's BLOCK entries in every game (NHL 94: 46 counts in 18 games;
   '95: 13 in 4; SNES: 6 in 2; paired as below). In the games with the shot flag logged (NHL 94 the last 11, '95 and
   SNES all) every count came with the flag cleared by a skater's body and the entry made BLOCK in the same frame or
@@ -13978,10 +13979,11 @@ the game watch now logs Blocked Shots' counts and every clearing of sf2shot with
   counts the blocks its own players made**, so each team's BLOCK equals the *other* team's Blocked Shots in every game
   (equal to its own only when the two are level).
 - **The plus-minus log** (`pm`: both goalies held at the side of their nets, 33 and 37 goals): entries 33 and 37,
-  every one non-zero, the log reaching $FFE0FE / $FFE138. At each break, after the QR code shown after the game, after
-  the Shot Map (every view) and after QR Code, $FFDEF4-$FFE23F was unchanged. The map writes $FFF900-$F97F (its saved
-  colours) and $FFE240 up; the QR code $FFE240-$E743. The QR code decodes after the game and from the menu (version
-  21, 740 characters). Between periods QR Code isn't in the menu (Shot Map is the last line).
+  every one non-zero, the log reaching $FFE0C4 / $FFE0FC (corrected 2026-12-17). At each break, after the QR code
+  shown after the game, after the Shot Map (every view) and after QR Code, $FFDEF4-$FFE23F was unchanged. The map
+  writes $FFF900-$F97F (its saved colours) and $FFE240 up; the QR code $FFE240-$E743. The QR code decodes after the
+  game and from the menu (version 21, 740 characters). Between periods QR Code isn't in the menu (Shot Map is the last
+  line).
 - **Screens** (as before): NHL 94 the map stands in 35-37 frames (a full 184-shot log 50), views wrap both ways, A / B /
   C / START return to Shot Map with the menu as before (ticker and Zamboni apart), the next period as without the map;
   after the game Shot Map is second to last above QR Code. A new game after a whole one and a reset after 3 shots:
@@ -14334,13 +14336,15 @@ for a person's carrier; dopass's beq.w .noot a bra.w ($BC84; '95 $84528) for the
 Y branch a bne +0, chk4shot's bne over jmp StartDumpIn a bra. `gen_noflips_check.py person|compare|states95|games|replay`
 and `snes_noflips_check.py person|compare|games|replay`.
 - A person (the same moments on the original and the build, frame by frame): A tapped flips on the NHL '94 and CDL 12
-  originals in all 12 moments (the puck up to 55), never on the builds, in every zone, with the dpad held, line changes
-  Off and for the goalie; NHL '95 11 of 12 against 0; SNES Y 41 of 42 (one 1-frame tap not read) against 0. Shots, and A / B / C (SNES Y /
-  B / A) without the puck, identical frame for frame; B passes to the same receivers. NHL '95's fake shot (A in the
-  attacking zone) and drop pass (A with the dpad back) unchanged; A held opens the box on both. SNES: Select's box and
-  its Y / B / A picks the same on both. NHL '94 / CDL 12 builds: A held opens the line change box with the puck kept,
-  B and C picks work, but an A pick held 2 frames or more shuts the box for a frame and it opens again and stays (a
-  1-frame tap is fine); on the original the puck is gone by then (flipped when A is let go).
+  originals in all 12 moments (the puck up to 55), never on the builds, in every zone (all 12 moments in period 1, the
+  pad's skater at home: the zone placement read pfteam for the attacking end until the review of 2026-12-17, right in
+  those moments; now pfgoal), with the dpad held, line changes Off and for the goalie; NHL '95 11 of 12 against 0;
+  SNES Y 41 of 42 (one 1-frame tap not read) against 0. Shots, and A / B / C (SNES Y / B / A) without the puck,
+  identical frame for frame; B passes to the same receivers. NHL '95's fake shot (A in the attacking zone) and drop
+  pass (A with the dpad back) unchanged; A held opens the box on both. SNES: Select's box and its Y / B / A picks the
+  same on both. NHL '94 / CDL 12 builds: A held opens the line change box with the puck kept, B and C picks work, but
+  an A pick held 2 frames or more shuts the box for a frame and it opens again and stays (a 1-frame tap is fine); on
+  the original the puck is gone by then (flipped when A is let go).
 - The computer, whole games (league settings; onetimerheight $D418 / '95 $D01C cleared while the puck is carried, so
   a flip shows as its write; SNES dumpinplayer $0BA3): 6 + 6 NHL '94, 4 + 4 CDL 12, 4 + 4 NHL '95, 4 + 4 on each SNES
   build, no hang. Flips a game on the originals 1.7, 1.2, 3.2; SNES dump-ins 4.8, 5.8 (SA-1), 4.0 (2 MB); none on any
@@ -14386,8 +14390,9 @@ grab-back fix kept, the computer punching out of about one grab in three.
   $1527C, no check of the animation) and walked on by updateanim; at the faceoff assfaceoffpl made the big sprite frame
   ($BDAC) 12, past FaceOffSprites' 0-11, and checkfo ($16044) wrote 8190 sprites from Satt ($C018) up. SPAnum 0 or 28
   poked into the state: no freeze. He was so in every saved state from 480 frames before (the clock stopped at 2:20).
-  `analysis/glide_spanum_check.py` over every recorded Genesis game (62, 1.86 million samples): no skater ever glided
-  with SPAnum 8 or more and no $BDAC of 12 or more; gliding SPAnum is always 0, and the one-timer flag shows only on
+  `analysis/glide_spanum_check.py` over every recorded Genesis game (62, 1.87 million samples): no skater ever glided
+  with SPAnum 8 or more and neither centre's picture ($BDA8 / $BDAC) at 12 or more (the home one added in the review
+  of 2026-12-17; the first run watched $BDAC only); gliding SPAnum is always 0, and the one-timer flag shows only on
   one-timer animations ($092E, $07FC; once $0B24). gen_fight_moves_check.py now logs such glides and every change of
   the flag in its games.
 - Computer games with the glide watch (6 baseline fight ROM, real ratings as `NHL94_FIGHT_REAL=2`; 8 retail): no
@@ -14401,12 +14406,15 @@ grab-back fix kept, the computer punching out of about one grab in three.
 NOSE4Web's face-off freeze fix (2026-12-17, faceoffFreezeFix): nhl94_faceoff_fix (B388D0F6), cdl12_faceoff_fix
 (733FEEE4), fight_moves3_faceoff_fix (B62F834E); `move.w SPAnum(a3),d0 / lsr.w #2,d0` at $CB84 a jsr to the same
 two then `cmpi.w #2,d0 / bls.s / moveq #0,d0 / rts` ($FFAC6; CDL 12 $1ED0F2). `gen_faceoff_freeze_check.py`.
-- The freeze state: on trial 3 the home picture ($BDA8, fofdata2; the visitor's $BDAC) is set to 12 at frame 36 and
-  RAM is overwritten at 37; on the fix it is set to 1, and 3,000 frames run on with the clock and penalties, the
-  face-off pictures cycling 1-2-3 and the drop as usual.
+- The freeze state: on trial 3 the visiting centre's picture ($BDAC, fofdata2; the home centre's $BDA8) is set to
+  12 at frame 36 and RAM is overwritten at 37; on the fix it is set to 1, and 3,000 frames run on with the clock and
+  penalties, the face-off pictures cycling 1-2-3 and the drop as usual.
 - A gliding centre's SPAnum set to 40 every frame before a face-off: retail froze at the first (the home picture 12);
   on the fix 24 face-offs (NHL '94 two seeds, home and visitor) and 24 on CDL 12: no freeze, the poked centre's
-  picture 1 (left-handed) or 4 (right-handed) and on through its stance frames.
+  picture 1 (left-handed) or 4 (right-handed) and on through its stance frames. (Review, 2026-12-17: the poke stopped
+  at the first picture change, so it tested the fix only if SPAnum 40 lasted to the face-off; 44 of the 48 were
+  poked 102-483 frames up to it, 4 only 1-7 frames (NHL '94 1, CDL 12 3), which may not have tested it. The freeze
+  state itself is the direct test. `poke` now records the poked centre's SPAnum as the pictures are set.)
 - Face-offs as before: 41 whistles from three games (NHL '94 computer, NHL '94 with pad 1 tapping C, CDL 12
   computer), each played 1,200 frames on the original and the fix from the same saved state. Both pictures matched
   frame for frame through every face-off (left- and right-handed sets, 1-3 and 4-6). The games then drift apart a few

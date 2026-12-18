@@ -60,7 +60,7 @@ def find_process(name="retroarch.exe"):
         entry = PROCESSENTRY32W(); entry.dwSize = ctypes.sizeof(entry)
         ok = kernel32.Process32FirstW(snap, ctypes.byref(entry))
         while ok:
-            if entry.szExeFile.lower() == name:
+            if entry.szExeFile.lower() == name.lower():
                 return entry.th32ProcessID
             ok = kernel32.Process32NextW(snap, ctypes.byref(entry))
     finally:
@@ -147,8 +147,9 @@ class Attached:
     @classmethod
     def attach(cls, name="retroarch.exe"):
         """The running emulator with this system's core and a game loaded, or None. (name: the program's file name;
-        2026-12-16, the bot's own RetroArch copy as a netplay host, retroarch_bot.exe, so the helper never finds it)"""
-        pid = linux_find_process(name) if LINUX else find_process(name)
+        2026-12-16, the bot's own RetroArch copy as a netplay host, retroarch_bot.exe, so the helper never finds it;
+        a number: that process itself, as bot_net.py serve's own child)"""
+        pid = name if isinstance(name, int) else linux_find_process(name) if LINUX else find_process(name)
         if not pid:
             return None
         module = linux_find_module(pid, cls.module_prefix) if LINUX else find_module(pid, cls.module_prefix)

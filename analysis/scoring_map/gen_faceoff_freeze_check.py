@@ -162,6 +162,8 @@ def poke(rom, out, seed):
                     d["period_changed"] = True
                     break
                 if b != (seen[-1] if seen else b0):
+                    if not seen and cs:     # the poked centre's SPAnum as the pictures were set: was the poke still on?
+                        d["spanum_at_set"] = e.w(R(cs[0]["rec"]) + 0x5A)
                     seen.append(b)
                     d.setdefault("hand", cs[0]["hand"] if cs else None)
                     if shots < 4:

@@ -16,7 +16,8 @@ visitors; bits 3-4 period). The screen (the menu's last item) uses $FFE000-$E7FF
   play ROM OUT season|playoff|pot   a computer game from power-on (5-minute periods, penalties on, line changes on;
         pot: playoffs, regulation's clocks at 2 s so 0-0 into overtime, overtime played): int1-3.state and end.state
         at each break's menu
-  menu ROM OUT NAME   from OUT/NAME.state: the menu walked to its last item, Shot Map opened (frames until it stands),
+  menu ROM OUT NAME [BACK]   from OUT/NAME.state: the menu walked to its last item (BACK items up from there),
+        Shot Map opened (frames until it stands),
         every view by RIGHT and back by LEFT (wrapping), the log decoded against the marks' counts; each of A / B / C /
         START leaves it (the menu picture against before, the colours); then the game resumed against the same
         state resumed without the map: the next period's frames side by side. OUT/menu_NAME/
@@ -30,6 +31,10 @@ visitors; bits 3-4 period). The screen (the menu's last item) uses $FFE000-$E7FF
         record 2 given the puck at spots across the top net's mouth (x -60..60, y 150-200) with the goalie moved to the
         corner and the rest parked, C tapped with no direction, Left or Right; per shot the posts counts, the map's
         new entry and its kind, the home shots and goals in Game Stats
+  stick ROM OUT   the same scripted shots with the goalie left in the net (stick saves: does each count as a shot)
+  pm ROM OUT      a computer game with both goalies held out at the side of their nets, so goals pile up: the
+        plus-minus log ($FFDEF4), $FFE000-$FFE23F and $FFF900-$FFF97F at each break, after the QR code, the Shot Map
+        and the QR Code item
 One emulator a process."""
 import json
 import subprocess

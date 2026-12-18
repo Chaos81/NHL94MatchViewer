@@ -31,6 +31,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 
 write_cfg() {
     local dir="$1"
+    case "${NHL94_NET_PASSWORD:-}" in
+        *'"'*|*'\'*) echo "NHL94_NET_PASSWORD may not hold a double quote or a backslash (retroarch.cfg)" >&2; exit 1 ;;
+    esac
     cat > "$dir/ra/retroarch.cfg" <<EOF
 video_driver = "null"
 menu_driver = "null"

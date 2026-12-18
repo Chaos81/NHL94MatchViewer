@@ -500,7 +500,8 @@ def report(name):
     w("## 13. Special teams\n")
     pens = m.get("penalties", [])
     if not pens:
-        w("No penalties were called (penalties off), so no power plays.\n")
+        ps = sum("penalty shot" in g.get("kinds", []) for g in m.get("goals", []))
+        w("No penalties were called, so no power plays" + (f" (penalty-shot goals: {ps})" if ps else "") + ".\n")
     else:
         for team in (0, 1):
             w(f"- **{ab[team]}**: penalties {sum(p['team'] == team for p in pens)}; power-play goals "

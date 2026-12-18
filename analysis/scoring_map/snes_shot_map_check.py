@@ -23,6 +23,12 @@ X and Y negated when the object's $14C3 word is non-zero, again for a visitor.
         both ways (skater places, clock and carrier, 600 frames)
   full ROM OUT NAME   the log filled with 184 entries, the map opened, each view
   reset ROM OUT       notes in a game, the console's reset, a new game: the log at its first frame of play
+  force ROM OUT [--touch]   from OUT's goal states (play's goal_*.state): a tip forced, and a goal within 3 s of a
+        save; each case also played unchanged (--touch: the saving goalie made the last touch)
+  period ROM OUT same|gsp|bits   the forced goal after a save with the save made to look a period older (the log's
+        last-note period word, and its entry's period bits too; same: the control)
+  shootout ROM OUT [STATE]   a 2-2 tie with 3 s left in period 3 from OUT/STATE.state (p3_mid): the log before,
+        through and after the shootout, the map opened after it
 One emulator a process."""
 import json
 import sys
@@ -186,10 +192,11 @@ def play(rom, out, mode="cvc"):
             ng = sum(k & 3 == 3 for _, _, k in L.entries()[1])
             ev = {k: v for k, v in gc.items() if k != "ring"}
             ev["goal_entries_after"] = ng
-            ev["noted"] = ng > gc["goal_entries"] - 0 and ng >= sum(gc["goals"])
-            if not ev["noted"]:
-                ev["state"] = f"missgoal_{len(log['goal_events'])}.state"
-                (out / ev["state"]).write_bytes(gc["ring"])
+            ev["noted"] = ng >= sum(gc["goals"])     # (the entry can come in the goal's own frame: not "more than then")
+            # every goal's state kept (force starts from them); named missgoal_ until 2026-12-17, when "noted" was
+            # wrongly False for every goal (its entry comes in the goal's own frame)
+            ev["state"] = f"goal_{len(log['goal_events'])}.state"
+            (out / ev["state"]).write_bytes(gc["ring"])
             log["goal_events"].append(ev)
         goal_checks = [g for g in goal_checks if f - g["f"] < 90]
         g, c, stop = e.w(GSP), e.w(CLOCK), e.w(CLOCKSTOP)
@@ -591,12 +598,12 @@ PERIOD = None
 
 def force(rom, out):
     """Forced paths: a tip (shotplayer set to a teammate while a shot that scores is in the air) from the goal states
-    play saved (missgoal_*.state, 2-8 s before each goal); a goal within 3 s of a save (the puck put on a real goal's
+    play saved (goal_*.state, earlier missgoal_*.state; 2-8 s before each goal); a goal within 3 s of a save (the puck put on a real goal's
     last frames, mirrored to the saving goalie's net, a few frames after the save); every case played alike without the
     change first."""
     out = Path(out)
     res = dict(tips=[], quick=[])
-    states = sorted(out.glob("missgoal_*.state"))
+    states = sorted(out.glob("goal_*.state")) or sorted(out.glob("missgoal_*.state"))
     trail = None
     for st in states:
         e = load(rom, st)

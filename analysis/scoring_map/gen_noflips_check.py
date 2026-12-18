@@ -10,7 +10,7 @@ person ROM STATES.pkl OUT.json   pad 1's cases from the moments of gen_hold_a_ch
 compare ORIGINAL.json BUILD.json OUT.json   the same cases side by side, and whether the rows are the same
 games ROM OUT N FIRST 94|95   whole computer games (pads off, the league's settings), every release of the puck: flips
     (onetimerheight turning non-zero), shots (sf2shot), who has the puck 40 frames later, each carry's length;
-    NHL94_NOFLIP_SAVE=1 keeps the state from 8 frames before each computer flip (at most 40 a run)
+    NHL94_NOFLIP_SAVE=1 keeps the state from about 6 frames (RING) before each computer flip (at most 40 a run)
 replay ROM STATEDIR OUT.json 94|95   those moments played on ROM: what the same carrier does instead
 states95 ROM STATES.pkl   NHL '95's moments (power-on, line changes On); person ... --95 plays them with '95's RAM
     (sflags5 $BEFC, setpassmode hooked at $844C0, dopass's beq.w at $84528 a bra.w): also A in the attacking zone (the
@@ -123,7 +123,8 @@ def play_case(p, st, steps, opt=0, goalie=False, against=False, at_y=None):
         k = g
         p.carry(1, k, 8)
     if at_y is not None:     # the carrier moved up or down the ice (y = at_y x the way he attacks: +1 the far end)
-        up = not e.b(REC + k * 0x80 + 0x62) & 0x40     # pfgoal (bit 6) clear: attacking up? (checked by the fake shot)
+        up = bool(e.b(REC + k * 0x80 + 0x62) & 0x80)   # pfgoal (bit 7) set: attacking the top net (bit 6 is pfteam;
+        # until 2026-12-17 it read bit 6, right only for the home side in periods 1 and 3, where every saved moment was)
         y = at_y if up else -at_y
         for off in (0x14, 0x20):
             e.setw(REC + k * 0x80 + off, y & 0xFFFF)
@@ -313,8 +314,8 @@ def watch_game(rom, out, seed, g, save_flips):
             x, y = sw(e.w(rec(k))), sw(e.w(rec(k) + 0x14))
             opp = [j for j in (range(6, 12) if k < 6 else range(6)) if e.b(rec(j) + 0x35) != 0xFF]
             near = min((abs(sw(e.w(rec(j))) - x) + abs(sw(e.w(rec(j) + 0x14)) - y) for j in opp), default=999)
-            up = not e.b(rec(k) + 0x62) & 0x40
-            cur.update(len=frame - cur["f"], y_att=y if up else -y, near=near, next=pc, clock_stopped=still > 0,
+            up = bool(e.b(rec(k) + 0x62) & 0x80)     # pfgoal: attacking the top net
+            cur.update(len=frame - cur["f"], y_att=y if up else -y, near=near, next=pc, clock_stopped=still > 24,
                        pos=e.b(rec(k) + 0x35))
             cur["shots0"] = e.w(A["SHOTS"][0 if k < 6 else 1])
             pending.append((frame, cur))
@@ -328,7 +329,7 @@ def watch_game(rom, out, seed, g, save_flips):
                 sd.mkdir(parents=True, exist_ok=True)
                 name = sd / f"flip_{Path(rom).stem}_{seed}_{f0}.state"
                 name.write_bytes(ring[0])
-                name.with_suffix(".json").write_text(json.dumps(dict(rom=Path(rom).name, game=g, k=d["k"], frames_before=RING + 2,
+                name.with_suffix(".json").write_text(json.dumps(dict(rom=Path(rom).name, game=g, k=d["k"], frames_before=RING,
                                                                      release_f=f0, seed=seed)))
                 saved += 1
         for f0, d in [x for x in pending if x[0] + 40 == frame]:
@@ -360,7 +361,7 @@ def games(rom, out, n, first, g):
 
 
 def replay(rom, states, out, g):
-    """Each saved moment (RING + 2 frames before an original's computer flip) played on ROM for 240 frames, pads off:
+    """Each saved moment (about RING frames before an original's computer flip) played on ROM for 240 frames, pads off:
     what the same carrier does: his release and its kind, or still carrying, or the puck taken."""
     import lowload
     from emu import Emu
@@ -391,7 +392,7 @@ def replay(rom, states, out, g):
                 d["flip"] = bool(e.w(A["OTH"]))
                 d["shot"] = bool(e.b(A["SF2"]) & 0x10)
                 x, y = sw(e.w(rec(k))), sw(e.w(rec(k) + 0x14))
-                d["y_att"] = y if not e.b(rec(k) + 0x62) & 0x40 else -y
+                d["y_att"] = y if e.b(rec(k) + 0x62) & 0x80 else -y
             if rel is not None and f + 1 == rel + 40:
                 n = sw(e.w(A["PUCKC"]))
                 d["after40"] = "own" if 0 <= n < 12 and (n < 6) == (k < 6) else "other" if 0 <= n < 12 else "loose"

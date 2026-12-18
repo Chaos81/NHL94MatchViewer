@@ -317,7 +317,7 @@ def fade(rom, out, base, case, lines=False, ring=500):
     for f in range(4000):
         a0 = len(audio)
         e.want_frame = True
-        brk = (case == "period" and e.w(GSP) != gsp0 and e.w(CLOCK) in (0, e.w(CLOCK)) and drop is None
+        brk = (case == "period" and e.w(GSP) != gsp0 and drop is None
                and not hidden and not e.b(0xC2EE) & 1)              # the break (screen 0 there): START until the
         e.run(1, hold=["START"] if brk and f % 60 < 4 else [])          # face-off is set up, not after (pauses)
         e.want_frame = False

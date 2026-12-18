@@ -68,9 +68,10 @@ SNES_PAD = {b: b for b in ("B", "Y", "SELECT", "START", "UP", "DOWN", "LEFT", "R
 class Genesis:
     """GENS Bot (bot.py) on Genesis Plus GX: the team of a port from cont1team / cont2team (1 Home, 2 Away)."""
     name, pad, teams = "genesis", GENESIS, {1: 0xC328, 2: 0xC32A}
+    target = None       # serve: its own RetroArch's pid (on Linux only a child can be read; another copy may run)
 
     def attach(self):
-        return GEN.attach(EXE)
+        return GEN.attach(self.target or EXE)
 
     def frame(self, emu):
         return BL.word(emu, BL.FRAME_COUNTER)
@@ -95,6 +96,7 @@ class Snes:
     """SNES Bot (snes_bot.py) on Snes9x, retail and the 2 MB / SA-1 builds (tools/systems/snes.py lays SA-1's moved RAM
     back): a port's team from the Player Select screen's cont1team / cont2team $1C84 / $1C86 (1 Home, 2 Away)."""
     name, pad, teams = "snes", SNES_PAD, {1: 0x1C84, 2: 0x1C86}
+    target = None
 
     def __init__(self):
         import snes_bot_live as SBL
@@ -102,7 +104,7 @@ class Snes:
         self.SBL, self.SNES = SBL, SNES
 
     def attach(self):
-        return self.SNES.attach(EXE)
+        return self.SNES.attach(self.target or EXE)
 
     def frame(self, emu):
         w = emu.word(self.SBL.FRAME)
@@ -197,7 +199,11 @@ class NetPad:
                 return
 
     def release(self):
-        self.hold([])
+        # at a stop or a memory move every held button is let go at once (hold sends one change a frame)
+        for b in self.ORDER:
+            if self.sent[b]:
+                self._send(b, False)
+        self.want = set()
 
 
 class Command:
@@ -281,9 +287,19 @@ class Ports:
         return None
 
 
-def run(folder, version, system="genesis"):
+def run(folder, version, system="genesis", host=None):
+    """host: serve's RetroArch (a Popen): attached to by its pid, and the bot stops if it exits."""
     folder = Path(folder)
     sysm = system_for(system)
+    if host is not None:
+        sysm.target = host.pid
+
+    def find():
+        e = sysm.attach()
+        if e is None and host is not None and host.poll() is not None:
+            raise SystemExit(f"RetroArch exited (code {host.returncode})")
+        return e
+
     cfg = (folder / "retroarch.cfg").read_text(encoding="utf-8")
     pad = NetPad(int(cfg_value(cfg, "network_remote_base_port", "55400")), sysm.pad)
     cmd = Command(int(cfg_value(cfg, "network_cmd_port", "55355")))
@@ -305,7 +321,7 @@ def run(folder, version, system="genesis"):
         print(f"from the log so far: the bot holds player {ports.mine}, the person player {ports.person}", flush=True)
     emu = None
     while emu is None:
-        emu = sysm.attach()
+        emu = find()
         if emu is None:
             print(f"waiting for {EXE} with a game loaded ...", flush=True)
             time.sleep(3)
@@ -329,62 +345,61 @@ def run(folder, version, system="genesis"):
                 print(("  " + said + "   <- " if said else "  log: ") + line.split("] ", 2)[-1][:120], flush=True)
             try:
                 frame = sysm.frame(emu)
+                if frame == last_frame:
+                    time.sleep(0.001)
+                    continue
+                # the host's pacing: new frames' spacing and the counter's steps back (its own rewinds), every 30 s (real)
+                now = time.perf_counter()
+                step = (frame - last_frame) & 0xFFFF if last_frame is not None else 1
+                if 0 < step < 50:
+                    pace.append(now)
+                elif 0xFFFF - 50 < step:
+                    back[0] += 1
+                if pace and now - pace[0] > 30:
+                    g = sorted(1000 * (b - a) for a, b in zip(pace, pace[1:]))
+                    if g:
+                        print(f"host pace: {len(pace) / (now - pace[0]):.1f} new frames a second, gap median "
+                              f"{g[len(g) // 2]:.1f} ms, 95% under {g[-max(1, len(g) // 20)]:.1f} ms, longest {g[-1]:.0f} ms;"
+                              f" its own rewinds {back[0]}", flush=True)
+                    pace.clear()
+                    back[0] = 0
+                last_frame = frame
+                if FRAMELOG:
+                    FRAMELOG.write(f"{time.time():.4f} {frame}\n")
+                t = None
+                if ports.mine in sysm.teams:
+                    t = {1: 0, 2: 1}.get(sysm.team_word(emu, sysm.teams[ports.mine]))
+                play = sysm.in_play(emu, live)
+                reason = ("off its port" if ports.mine is None else f"controller {ports.mine} has no team" if t is None
+                          else None if play else "not in play")
+                if reason:
+                    menu = getattr(sysm, "menu", None)
+                    pad.hold(menu(emu, ports.mine, frame) if menu and not play else [])
+                    if reason != waiting:
+                        print(f"waiting: {reason}", flush=True)
+                        waiting = reason
+                    continue
+                if waiting:
+                    print("playing", flush=True)
+                    waiting = None
+                if bot is None or t != team:
+                    team, bot = t, sysm.bot(t, version)
+                    print(f"the bot plays {'Home' if t == 0 else 'Away'} on controller {ports.mine}", flush=True)
+                live.refresh()
+                buttons = bot.step(live)
+                pad.hold(buttons)
+                if DEBUG and frame % 60 == 0:               # do the presses arrive? (NHL94_NET_DEBUG=1)
+                    print(f"frame {frame}: pressing {' '.join(buttons) or '-'}; the game's pads $BEEF {BL.byte(emu, 0xBEEF):02X}"
+                          f" $BEF1 {BL.byte(emu, 0xBEF1):02X}", flush=True)
             except ConnectionError:
-                # a core reset or reload (netplay, a new content) moves the game's memory: find it again
+                # a core reset or reload (netplay, a new content) moves the game's memory, at any read: find it again
                 pad.release()
                 emu = None
                 while emu is None:
                     time.sleep(0.5)
-                    emu = sysm.attach()
+                    emu = find()
                 live = sysm.live(emu)
                 print("the game's memory moved (a reset): attached again", flush=True)
-                continue
-            if frame == last_frame:
-                time.sleep(0.001)
-                continue
-            # the host's pacing: new frames' spacing and the counter's steps back (its own rewinds), every 30 s (real)
-            now = time.perf_counter()
-            step = (frame - last_frame) & 0xFFFF if last_frame is not None else 1
-            if 0 < step < 50:
-                pace.append(now)
-            elif 0xFFFF - 50 < step:
-                back[0] += 1
-            if pace and now - pace[0] > 30:
-                g = sorted(1000 * (b - a) for a, b in zip(pace, pace[1:]))
-                if g:
-                    print(f"host pace: {len(pace) / (now - pace[0]):.1f} new frames a second, gap median "
-                          f"{g[len(g) // 2]:.1f} ms, 95% under {g[-max(1, len(g) // 20)]:.1f} ms, longest {g[-1]:.0f} ms;"
-                          f" its own rewinds {back[0]}", flush=True)
-                pace.clear()
-                back[0] = 0
-            last_frame = frame
-            if FRAMELOG:
-                FRAMELOG.write(f"{time.time():.4f} {frame}\n")
-            t = None
-            if ports.mine in sysm.teams:
-                t = {1: 0, 2: 1}.get(sysm.team_word(emu, sysm.teams[ports.mine]))
-            play = sysm.in_play(emu, live)
-            reason = ("off its port" if ports.mine is None else f"controller {ports.mine} has no team" if t is None
-                      else None if play else "not in play")
-            if reason:
-                menu = getattr(sysm, "menu", None)
-                pad.hold(menu(emu, ports.mine, frame) if menu and not play else [])
-                if reason != waiting:
-                    print(f"waiting: {reason}", flush=True)
-                    waiting = reason
-                continue
-            if waiting:
-                print("playing", flush=True)
-                waiting = None
-            if bot is None or t != team:
-                team, bot = t, sysm.bot(t, version)
-                print(f"the bot plays {'Home' if t == 0 else 'Away'} on controller {ports.mine}", flush=True)
-            live.refresh()
-            buttons = bot.step(live)
-            pad.hold(buttons)
-            if DEBUG and frame % 60 == 0:               # do the presses arrive? (NHL94_NET_DEBUG=1)
-                print(f"frame {frame}: pressing {' '.join(buttons) or '-'}; the game's pads $BEEF {BL.byte(emu, 0xBEEF):02X}"
-                      f" $BEF1 {BL.byte(emu, 0xBEF1):02X}", flush=True)
     except KeyboardInterrupt:
         print("stopped", flush=True)
     finally:
@@ -489,7 +504,7 @@ def main():
         try:
             from bot import DEFAULT_VERSION
             run(folder, int(sys.argv[6]) if len(sys.argv) > 6 else DEFAULT_VERSION,
-                "snes" if "snes9x" in Path(core).name.lower() else "genesis")
+                "snes" if "snes9x" in Path(core).name.lower() else "genesis", host)
         finally:
             host.terminate()
         return

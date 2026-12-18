@@ -220,7 +220,7 @@ def genesis_game(rom, case, seed, folder, fast, full, w):
         if frame % (10 * FPS) == 0:
             full.write(struct.pack("<q", ms) + bytes(ram[:genesis.RAM_SIZE]))
             lowload.breathe()
-        if e.b(0xFFF7) == 0 and (still == 0 and e.w(0xC466) < 4 or so and frame % 30 == 0):
+        if e.b(0xFFF7) == 0 and (still < 24 and e.w(0xC466) < 4 or so and frame % 30 == 0):   # every frame the clock runs
             pos = [e.b(R(k) + 0x35) for k in range(12)]
             sk = tuple(sum(1 <= pos[k] <= 6 for k in range(t * 6, t * 6 + 6)) for t in (0, 1))
             gk = tuple(sum(pos[k] == 0 for k in range(t * 6, t * 6 + 6)) for t in (0, 1))

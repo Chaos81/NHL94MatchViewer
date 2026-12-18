@@ -21,8 +21,12 @@ visitors, bits 3-4 period); emptied by StartGame ($9BF2). The screen: the last l
         frames of play compared one by one. OUT/menu_NAME/
   full ROM OUT NAME   from OUT/NAME.state: the log filled with 184 shots (all kinds, both teams, the periods so far), the
         map opened, each view
-  newgame ROM OUT   a game to its end (2-second periods), the end menu's way to a new game, then a reset in that game's
-        1st period after notes: the log (and its mark) at each new game's first frame of play and at its first note
+  newgame ROM OUT   a game to its end (2-second periods; g1_end.state), the log and its mark, the end menu's tabs
+        and lines photographed (the ways to a new game, for from_end)
+  from_end ROM OUT TAB LINE   from OUT/g1_end.state: that tab's line chosen, on to the new game: the log at its
+        first frame of play and at its first note
+  reset ROM OUT   notes in a game's 1st period, the console's reset, a new game: the log at its first frame of play
+        and at its first note
   shootout ROM OUT   Shootout mode from Game Setup, the computer on both sides: notes during it, and the shots it counts
 One emulator a process."""
 import json

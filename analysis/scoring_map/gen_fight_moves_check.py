@@ -276,8 +276,8 @@ def play(rom, out, games, first, person):
                     if was is None:
                         glide[k] = dict(rec=k, f=frame, spanum=num, flag=bool(fl3 & 8), before=lastspa.get(k),
                                         period=e.w(GSP), clock=e.w(CLOCK), fo=[])
-                    elif e.w(0xBDAC) not in glide[k]["fo"]:
-                        glide[k]["fo"].append(e.w(0xBDAC))
+                    elif (e.w(0xBDA8), e.w(0xBDAC)) not in glide[k]["fo"]:      # both centres' pictures
+                        glide[k]["fo"].append((e.w(0xBDA8), e.w(0xBDAC)))
                 elif was is not None:
                     was["len"] = frame - was["f"]
                     glides.append(glide.pop(k))
