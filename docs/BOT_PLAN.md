@@ -432,6 +432,13 @@ setup DIR` / `serve DIR ROM`):
   16 and 21 new; its carries begun 177 and 126, 37 and 38; its goalie under control in 14 of 23 entries old, 18 of 23
   new, 76 of 93 in four local games (few entries: a hint). Goals 3 old and 4 new, too few to tell. The machine (t3a.micro)
   is fast enough: the bot's process took about 9% of a processor; a step takes 0.04 ms here, 1.4 ms at the 99th percentile.
+- **Difficulty** (2026-12-18, the user: a number from 0 to 100; `bot_level.py`, NHL94_NET_LEVEL, 100 if unset; the
+  online command's default 75 on both systems): the bot's presses a few frames late (2 at 75, 4 at 50, 8 at 25, 16 at 0)
+  and its dials (its goalie; on the Genesis the right check too) at the same share. Against itself at full strength,
+  whole games, manual goalies (`bot_level_test.py`, 9-12 games each): goals a game at 75 / 50 / 25 / 0, Genesis -1.8,
+  -3.0, -5.3, -7.6 (each +- 0.7 to 0.9), SNES -1.9, -4.0, -4.8, -7.2 (+- 0.4 to 0.7). The dials alone at 75, no delay:
+  -0.7 +- 0.9 and +0.9 +- 0.8. The first try, 8 frames late at 75 and 30 at 0, lost by 5 at 75 and by 7-8 from 50 down:
+  dekes and one-timers are timed to the frame.
 - Visitors (fixed 2026-12-18): the port is open to the internet, and any dropped connection (a port scan, the
   launcher's own check, a wrong password, a spectator leaving) once counted as the opponent leaving: the bot let go
   of its controller, in mid-game for good. Now only the person holding the other controller counts, by the nickname

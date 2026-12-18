@@ -55,6 +55,7 @@ from systems import genesis as GEN  # noqa: E402
 
 import bot_live as BL  # noqa: E402
 from bot import Bot  # noqa: E402
+from bot_level import Leveled, clamp  # noqa: E402
 
 EXE = os.environ.get("NHL94_NET_EXE", "retroarch_bot.exe" if sys.platform == "win32" else "retroarch")
 DEBUG = os.environ.get("NHL94_NET_DEBUG") == "1"
@@ -360,15 +361,21 @@ class Newest:
     decided on moments already over, and its presses (RetroArch takes one message a frame) queued up late.
     After LOST s (real) of frames moving without a new highest one, a state was loaded or the game was reset: go on from there."""
     LOST = 0.2
+    DEEP = 15                                           # more frames back than a rewind goes
 
     def __init__(self):
         self.top, self.at = None, 0.0
+        self.loading = False                            # a load was asked for: its jump back is taken at once
 
     def new(self, frame, now):
         """Whether `frame` is a new one (the caller has read it and it differs from the last look)."""
         d = (frame - self.top) & 0xFFFF if self.top is not None else 1
-        if d == 0 or d >= 0x8000 and now - self.at < self.LOST:
+        if d == 0:
             return False
+        if d >= 0x8000:
+            if not (self.loading and 0x10000 - d > self.DEEP) and now - self.at < self.LOST:
+                return False
+            self.loading = False
         self.top, self.at = frame, now
         return True
 
@@ -423,6 +430,8 @@ def run(folder, version, system="genesis", host=None, rom=None):
             practice = Practice(cmd)
         else:
             print("no practice: on this ROM A flips the puck (or it isn't NHL '94 Genesis)", flush=True)
+    level = clamp(os.environ.get("NHL94_NET_LEVEL", "100"))
+    print(f"difficulty {level} of 100", flush=True)
     if practice:
         print("practice: the person holds A to save a moment, taps A to go back to it", flush=True)
     seen_a = [False, time.perf_counter()]
@@ -455,6 +464,8 @@ def run(folder, version, system="genesis", host=None, rom=None):
                         print(f"practice: {did} (clock {BL.word(emu, 0xC468)})", flush=True)
                     if did == "load":
                         bot = None                      # a fresh start for the bot too: no plan from the other moment
+                        pad.release()
+                        newest.loading = True
                 if frame == last_frame:
                     time.sleep(0.001)
                     continue
@@ -496,7 +507,7 @@ def run(folder, version, system="genesis", host=None, rom=None):
                     print("playing", flush=True)
                     waiting = None
                 if bot is None or t != team:
-                    team, bot = t, sysm.bot(t, version)
+                    team, bot = t, Leveled(sysm.bot(t, version), level)
                     print(f"the bot plays {'Home' if t == 0 else 'Away'} on controller {ports.mine}", flush=True)
                 live.refresh()
                 if not old_steps and sysm.frame(emu) != frame:      # the game moved on (or back) while it was read
