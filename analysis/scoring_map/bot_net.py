@@ -36,8 +36,8 @@ and waits until the person has taken player 1, then rejoins (player 2); from pla
 (player 1, the lowest free port), before the person comes back (player 2).
 
 Netplay chat (2026-12-18, the user: RetroArch's chat key, then a line; the host logs it as "nickname: text"): the person
-types `level 60` (or `difficulty 60`) for another difficulty at once, or `rom gens3v3` / `rom gens3v3 60` for another
-ROM of NHL94_NET_ROMS: RetroArch is started again with it, so they load the same ROM and reconnect (same address and
+types a number from 0 to 100 for another difficulty at once, or a name (`gens3v3`, or `gens3v3 60`) for another ROM
+of NHL94_NET_ROMS: RetroArch is started again with it, so they load the same ROM and reconnect (same address and
 password). Only a whole line that is one of these does anything; the bot can't answer in chat.
 
 python bot_net.py RETROARCH_FOLDER [version]   (the folder holding retroarch_bot.exe, retroarch.cfg and logs/)
@@ -315,16 +315,18 @@ class Ports:
 
 
 def chat_command(text, roms):
-    """("level", n), ("rom", name, n or None) or None: the whole line must be the command (a ! or / before it is fine)."""
+    """("level", n), ("rom", name, n or None) or None. The whole line must be the command: a number from 0 to 100, a ROM's
+    name, or both in either order, as on the online bot's Discord command; "level", "difficulty" or "rom" in front is fine."""
     w = text.strip().lower().lstrip("!/").split()
-
-    def number(x):
-        return int(x) if x.isascii() and x.isdigit() and int(x) <= 100 else None
-    if len(w) == 2 and w[0] in ("level", "difficulty") and number(w[1]) is not None:
-        return "level", number(w[1])
-    if len(w) in (2, 3) and w[0] == "rom" and w[1] in roms and (len(w) == 2 or number(w[2]) is not None):
-        return "rom", w[1], number(w[2]) if len(w) == 3 else None
-    return None
+    if len(w) > 1 and (w[0] in ("level", "difficulty") and len(w) == 2 and w[1] not in roms
+                       or w[0] == "rom" and any(x in roms for x in w[1:])):
+        w = w[1:]
+    names = [x for x in w if x in roms]
+    numbers = [int(x) for x in w if x.isascii() and x.isdigit() and int(x) <= 100]
+    if not w or len(names) > 1 or len(numbers) > 1 or len(names) + len(numbers) != len(w):
+        return None
+    number = numbers[0] if numbers else None
+    return ("rom", names[0], number) if names else ("level", number)
 
 
 def load_roms(path):
