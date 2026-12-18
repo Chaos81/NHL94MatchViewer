@@ -419,6 +419,10 @@ setup DIR` / `serve DIR ROM`):
   (real), twice in a row, stayed connected and ran level. For practice the bot would load for the player: a pad
   combination the game doesn't use, seen in the person's controller word, sent to its host as SAVE_STATE /
   LOAD_STATE on the command port (a fixed slot; the bot reads the game afresh each frame). Not built yet.
+- Visitors (fixed 2026-12-18): the port is open to the internet, and any dropped connection (a port scan, the
+  launcher's own check, a wrong password, a spectator leaving) once counted as the opponent leaving: the bot let go
+  of its controller, in mid-game for good. Now only the person holding the other controller counts, by the nickname
+  RetroArch logs. Tested from the bundle: bare connections and a stranger joining and leaving during play, no change.
 - Players: the host's netplay port is the only one to open (TCP; the UDP one is LAN discovery). The command and
   network-controller ports listen on every address, so the firewall (security group) must allow nothing else.
 - The cloud bundle: `netplay_linux.sh bundle DIR OUT.tar.gz` packs RetroArch, the core and the bot's code (11 MB);

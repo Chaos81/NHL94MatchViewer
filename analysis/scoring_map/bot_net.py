@@ -226,6 +226,7 @@ class NetLog:
         with open(self.path, "rb") as fh:
             fh.seek(self.pos)
             data = fh.read()
+        data = data[:data.rfind(b"\n") + 1]            # whole lines only: the rest at the next look
         self.pos += len(data)
         return [l for l in data.decode("utf-8", "replace").splitlines() if "[Netplay]" in l or "netplay" in l.lower()]
 
@@ -235,6 +236,7 @@ class Ports:
 
     def __init__(self, cmd, person_first=False):
         self.cmd, self.mine, self.person, self.waiting = cmd, 1, None, None
+        self.name = None                            # the person's nickname, as RetroArch logs it
         self.person_first = person_first            # the SNES: only controller 1 works Game Setup, so the bot
                                                     # waits off its port and a person joining gets player 1
 
@@ -250,24 +252,30 @@ class Ports:
         self.cmd.send("NETPLAY_GAME_WATCH")
 
     def feed(self, line):
-        low = line.lower()
-        m = re.search(r"you have joined as player (\d+)", low)
+        msg = line.split("] ", 2)[-1].strip()           # without "[INFO] [Netplay] "
+        m = re.match(r"You have joined as player (\d+)", msg)
         if m:
             self.mine = int(m.group(1))
             return f"the bot holds player {self.mine}"
-        if re.search(r"you (have left|are now spectating|have become a spectator|are spectating)", low) or \
-                ("you" in low and "spectat" in low):
+        if re.match(r"You (have left|are now spectating|have become a spectator|are spectating)", msg):
             self.mine = None
             return "the bot is off its port"
-        m = re.search(r"has joined as player (\d+)", low)
+        m = re.match(r"(.+) has joined as player (\d+)", msg)
         if m:
-            self.person = int(m.group(1))
+            if self.person is not None and m.group(1) != self.name:
+                return f"a visitor holds player {m.group(2)}: nothing changes"
+            self.name, self.person = m.group(1), int(m.group(2))
             if self.waiting == "person back" and self.mine is None:
                 self.waiting = None
                 self.watch()                    # the person has the port they wanted: the bot takes the free one
                 return f"the person took player {self.person}; the bot rejoins"
             return f"the person holds player {self.person}"
-        if ("spectat" in low or "has left" in low or "has disconnected" in low) and "you" not in low:
+        m = re.match(r'Player (.+) has left the game|"(.+)" has disconnected|(.+) (?:is now|has become).* spectat', msg)
+        if m or re.match(r"A net-?play client has disconnected", msg):
+            # only the person on the other controller counts: the port is open to anyone, and a bare connection (a port
+            # scan, the launcher's own check), a wrong password or a spectator leaving once moved the bot off its port
+            if self.person is None or not m or next(g for g in m.groups() if g) != self.name:
+                return "a visitor left: nothing changes"
             left, self.person = self.person, None
             if self.person_first:
                 if self.mine is not None:
@@ -315,9 +323,9 @@ def run(folder, version, system="genesis", host=None):
                 ports.mine = int(m.group(1))
             elif "you have left the game" in low:
                 ports.mine = None
-            m = re.search(r"has joined as player (\d+)", low)
-            if m and "you" not in low.split("has joined")[0]:
-                ports.person = int(m.group(1))
+            m = re.match(r"(.+) has joined as player (\d+)", line.split("] ", 2)[-1].strip())
+            if m:
+                ports.name, ports.person = m.group(1), int(m.group(2))
         print(f"from the log so far: the bot holds player {ports.mine}, the person player {ports.person}", flush=True)
     emu = None
     while emu is None:
