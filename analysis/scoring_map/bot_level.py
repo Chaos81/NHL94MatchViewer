@@ -30,6 +30,12 @@ class Leveled:
         self.lag = lag_of(level) if lag is None else lag
         self.late = deque([[]] * self.lag)
 
+    def set_level(self, level):
+        """Another level from the next step on (the online bot's chat command)."""
+        self.level, self.lag = level, lag_of(level)
+        kept = list(self.late)[-self.lag:] if self.lag else []
+        self.late = deque([[]] * (self.lag - len(kept)) + kept)
+
     def __getattr__(self, name):
         return getattr(self.bot, name)
 

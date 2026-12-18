@@ -9,6 +9,7 @@
 #   Environment: NHL94_NET_PORT (55435), NHL94_NET_PASSWORD (a session's netplay password; none if unset),
 #   NHL94_NET_SYSTEM (genesis or snes: Genesis Plus GX and GENS Bot, or Snes9x and SNES Bot),
 #   NHL94_NET_LEVEL (the bot's difficulty, 0 to 100; 100 if unset: bot_level.py),
+#   NHL94_NET_ROMS (a JSON file of the ROMs the person may switch to by netplay chat: bot_net.py load_roms),
 #   NHL94_NET_PRACTICE (1: on the Genesis the person holds A to save a moment and taps A to go back to it).
 #
 # Why each piece (BOT_PLAN "Playing the bot online", STUDY_NOTES "Netplay rewinds"):
@@ -163,5 +164,5 @@ case "${1:-}" in
     setup) setup "$(realpath -m "$2")" ;;
     bundle) bundle "$(realpath "$2")" "$(realpath -m "$3")" ;;
     serve) serve "$(realpath -m "$2")" "$(realpath "$3")" "${4:-}" ;;
-    *) sed -n '2,13p' "$0"; exit 1 ;;
+    *) sed -n '2,14p' "$0"; exit 1 ;;
 esac

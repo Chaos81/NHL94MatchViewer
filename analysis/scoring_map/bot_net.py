@@ -35,6 +35,11 @@ a spectator. When the person steps off with "i", the bot moves to the port the p
 and waits until the person has taken player 1, then rejoins (player 2); from player 2 it steps off and rejoins at once
 (player 1, the lowest free port), before the person comes back (player 2).
 
+Netplay chat (2026-12-18, the user: RetroArch's chat key, then a line; the host logs it as "nickname: text"): the person
+types `level 60` (or `difficulty 60`) for another difficulty at once, or `rom gens3v3` / `rom gens3v3 60` for another
+ROM of NHL94_NET_ROMS: RetroArch is started again with it, so they load the same ROM and reconnect (same address and
+password). Only a whole line that is one of these does anything; the bot can't answer in chat.
+
 python bot_net.py RETROARCH_FOLDER [version]   (the folder holding retroarch_bot.exe, retroarch.cfg and logs/)
 python bot_net.py serve RETROARCH_FOLDER RETROARCH CORE ROM [version]   (RetroArch started by this script, then run (the
     SNES bot when the core is Snes9x): on
@@ -42,6 +47,7 @@ python bot_net.py serve RETROARCH_FOLDER RETROARCH CORE ROM [version]   (RetroAr
 python bot_net.py config SOURCE_CFG OUT_CFG [NETPLAY_PORT]   (the bot's retroarch.cfg made from a RetroArch 1.17 one)
 python bot_net.py rewinds EXE [EXE ...] [seconds]   (netplay rewinds in running Genesis copies, by their frame counter
     $B03E stepping back, how deep, and how many frames apart the copies run: memory read only)"""
+import json
 import re
 import os
 import socket
@@ -238,6 +244,7 @@ class Ports:
     def __init__(self, cmd, person_first=False):
         self.cmd, self.mine, self.person, self.waiting = cmd, 1, None, None
         self.name = None                            # the person's nickname, as RetroArch logs it
+        self.names = set()                          # everyone who has held a port: only they can chat
         self.person_first = person_first            # the SNES: only controller 1 works Game Setup, so the bot
                                                     # waits off its port and a person joining gets player 1
 
@@ -252,8 +259,18 @@ class Ports:
     def watch(self):
         self.cmd.send("NETPLAY_GAME_WATCH")
 
+    def chat(self, line):
+        """(nickname, text) if the line is netplay chat, else None."""
+        msg = line.split("] ", 2)[-1].strip()
+        for n in self.names:
+            if msg.startswith(n + ": "):
+                return n, msg[len(n) + 2:].strip()
+        return None
+
     def feed(self, line):
         msg = line.split("] ", 2)[-1].strip()           # without "[INFO] [Netplay] "
+        if self.chat(line):                             # a person's words, whatever they look like
+            return None
         m = re.match(r"You have joined as player (\d+)", msg)
         if m:
             self.mine = int(m.group(1))
@@ -263,6 +280,7 @@ class Ports:
             return "the bot is off its port"
         m = re.match(r"(.+) has joined as player (\d+)", msg)
         if m:
+            self.names.add(m.group(1))
             if self.person is not None and m.group(1) != self.name:
                 return f"a visitor holds player {m.group(2)}: nothing changes"
             self.name, self.person = m.group(1), int(m.group(2))
@@ -294,6 +312,25 @@ class Ports:
                 return "the person stepped off player 1: the bot moves to player 1"
             return f"the person stepped off (was player {left})"
         return None
+
+
+def chat_command(text, roms):
+    """("level", n), ("rom", name, n or None) or None: the whole line must be the command (a ! or / before it is fine)."""
+    w = text.strip().lower().lstrip("!/").split()
+
+    def number(x):
+        return int(x) if x.isascii() and x.isdigit() and int(x) <= 100 else None
+    if len(w) == 2 and w[0] in ("level", "difficulty") and number(w[1]) is not None:
+        return "level", number(w[1])
+    if len(w) in (2, 3) and w[0] == "rom" and w[1] in roms and (len(w) == 2 or number(w[2]) is not None):
+        return "rom", w[1], number(w[2]) if len(w) == 3 else None
+    return None
+
+
+def load_roms(path):
+    """NHL94_NET_ROMS: {name: {"file": path, "system": "genesis" or "snes", "practice": true or false}}, names in lower
+    case. A file may still be on its way (the launcher downloads them): looked for when it is asked for."""
+    return json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
 
 
 class Practice:
@@ -380,8 +417,10 @@ class Newest:
         return True
 
 
-def run(folder, version, system="genesis", host=None, rom=None):
-    """host: serve's RetroArch (a Popen): attached to by its pid, and the bot stops if it exits; rom: its ROM's file."""
+def run(folder, version, system="genesis", host=None, rom=None, level=100, practise=False, roms=None):
+    """host: serve's RetroArch (a Popen): attached to by its pid, and the bot stops if it exits; rom: its ROM's file;
+    roms: load_roms' list. Returns (ROM name, level) when the person asks for another ROM, None when stopped."""
+    roms = roms or {}
     folder = Path(folder)
     sysm = system_for(system)
     if host is not None:
@@ -411,6 +450,7 @@ def run(folder, version, system="genesis", host=None, rom=None):
             m = re.match(r"(.+) has joined as player (\d+)", line.split("] ", 2)[-1].strip())
             if m:
                 ports.name, ports.person = m.group(1), int(m.group(2))
+                ports.names.add(m.group(1))
         print(f"from the log so far: the bot holds player {ports.mine}, the person player {ports.person}", flush=True)
     emu = None
     while emu is None:
@@ -425,12 +465,11 @@ def run(folder, version, system="genesis", host=None, rom=None):
     pace, back, newest, stepped, logged = [], [0], Newest(), 0, 0
     old_steps = os.environ.get("NHL94_NET_OLDSTEPS") == "1"     # a test's: the bot stepping at replayed frames too
     practice = None
-    if os.environ.get("NHL94_NET_PRACTICE") == "1":
+    if practise:
         if sysm.name == "genesis" and no_flips(rom):
             practice = Practice(cmd)
         else:
             print("no practice: on this ROM A flips the puck (or it isn't NHL '94 Genesis)", flush=True)
-    level = clamp(os.environ.get("NHL94_NET_LEVEL", "100"))
     print(f"difficulty {level} of 100", flush=True)
     if practice:
         print("practice: the person holds A to save a moment, taps A to go back to it", flush=True)
@@ -442,7 +481,22 @@ def run(folder, version, system="genesis", host=None, rom=None):
         while True:
             for line in log.new_lines():
                 said = ports.feed(line)
-                if "netplay_cmd_reset from client" in line.lower():
+                chat = ports.chat(line)
+                if chat:
+                    do = chat_command(chat[1], roms) if chat[0] == ports.name else None
+                    if do and do[0] == "level":
+                        level = do[1]
+                        if bot is not None:
+                            bot.set_level(level)
+                        said = f"difficulty {level} of 100 from now on"
+                    elif do and do[2] is None and Path(roms[do[1]]["file"]).resolve() == Path(rom or "").resolve():
+                        said = f"{do[1]} is the ROM already: nothing changes"
+                    elif do and not Path(roms[do[1]]["file"]).is_file():
+                        said = f"{do[1]} isn't here (yet): nothing changes"
+                    elif do:
+                        print(f"  the person asks for {do[1]}   <- {line.split('] ', 2)[-1][:120]}", flush=True)
+                        return do[1], level if do[2] is None else do[2]
+                elif "netplay_cmd_reset from client" in line.lower():
                     # RetroArch's host refuses a client's reset and drops the client (2026-12-16, the user pressed
                     # reset). A person who resets wants a new game: the host resets it, for them to rejoin
                     cmd.send("RESET")
@@ -625,22 +679,50 @@ def main():
         return
     if sys.argv[1] == "serve":
         import subprocess
+        from bot import DEFAULT_VERSION
         folder, exe, core, rom = sys.argv[2:6]
-        (Path(folder) / "logs").mkdir(exist_ok=True)
-        (Path(folder) / "logs" / "retroarch.log").write_text("")
-        out = open(Path(folder) / "logs" / "stdout.log", "w")
-        host = subprocess.Popen([exe, "-L", core, rom, "--host", "--config", str(Path(folder) / "retroarch.cfg"),
-                                 "--verbose"], cwd=folder, stdout=out, stderr=subprocess.STDOUT)
-        print(f"started RetroArch (pid {host.pid})", flush=True)
+        version = int(sys.argv[6]) if len(sys.argv) > 6 else DEFAULT_VERSION
+        system = "snes" if "snes9x" in Path(core).name.lower() else "genesis"
+        level = clamp(os.environ.get("NHL94_NET_LEVEL", "100"))
+        practise = os.environ.get("NHL94_NET_PRACTICE") == "1"
+        roms = load_roms(os.environ.get("NHL94_NET_ROMS"))
         import signal
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))   # a kill (systemd, timeout) stops RetroArch too
-        try:
-            from bot import DEFAULT_VERSION
-            run(folder, int(sys.argv[6]) if len(sys.argv) > 6 else DEFAULT_VERSION,
-                "snes" if "snes9x" in Path(core).name.lower() else "genesis", host, rom)
-        finally:
-            host.terminate()
-        return
+        switched = False
+        while True:
+            (Path(folder) / "logs").mkdir(exist_ok=True)
+            (Path(folder) / "logs" / "retroarch.log").write_text("")
+            out = open(Path(folder) / "logs" / "stdout.log", "w")
+            host = subprocess.Popen([exe, "-L", core, rom, "--host", "--config", str(Path(folder) / "retroarch.cfg"),
+                                     "--verbose"], cwd=folder, stdout=out, stderr=subprocess.STDOUT)
+            print(f"started RetroArch (pid {host.pid}): {Path(rom).name}", flush=True)
+            began = time.monotonic()
+            try:
+                then = run(folder, version, system, host, rom, level, practise, roms)
+            except SystemExit as e:
+                # after a switch, systemd's restart would bring back the first ROM: start this one again here, unless
+                # it stops at once
+                if not switched or host.poll() is None or time.monotonic() - began < 20:
+                    raise
+                print(f"{e}: starting it again", flush=True)
+                continue
+            finally:
+                if host.poll() is None:
+                    host.terminate()
+                    try:
+                        host.wait(8)
+                    except subprocess.TimeoutExpired:
+                        host.kill()                         # our own child: its port must be free for the next one
+                        host.wait()
+                out.close()
+            if then is None:
+                return
+            name, level = then
+            rom, system, practise = roms[name]["file"], roms[name]["system"], roms[name].get("practice") is True
+            core = str(Path(core).with_name(("snes9x" if system == "snes" else "genesis_plus_gx") + Path(core).name[
+                Path(core).name.index("_libretro"):]))
+            switched = True
+            print(f"switching to {name}", flush=True)
     if sys.argv[1] == "config":
         make_config(sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
         return
@@ -651,7 +733,7 @@ def main():
         return
     from bot import DEFAULT_VERSION
     run(sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_VERSION,
-        os.environ.get("NHL94_NET_SYSTEM", "genesis"))
+        os.environ.get("NHL94_NET_SYSTEM", "genesis"), level=clamp(os.environ.get("NHL94_NET_LEVEL", "100")))
 
 
 if __name__ == "__main__":
