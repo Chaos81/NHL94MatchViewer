@@ -424,6 +424,14 @@ setup DIR` / `serve DIR ROM`):
   host looks for in the ROM itself); nothing happens before a first save; a new person starts without the last one's.
   Tested from the bundle with a scripted player, also with 40 ms (real) of delay each way: 270 taps of 40-120 ms
   (real), every one back to the saved moment (players and puck within 3), one save a hold, never dropped.
+- **Replayed frames** (fixed 2026-12-18, after the user's first game on AWS: the connection "plays great", the bot "not
+  that smart" and seldom in goal). Netplay plays frames again after each rewind, and the bot stepped at those too: 90-107
+  steps a second there against 60, 8-15 rewinds a second (on one PC hardly any). It now steps only at frames never
+  played before (`Newest`), and not on a read the game moved on during. Two bots over a link with 25 ms (real) of delay
+  each way, about 9 minutes (real) each, two old and two new: pucks the host's bot thought it had lost 152 and 114 old,
+  16 and 21 new; its carries begun 177 and 126, 37 and 38; its goalie under control in 14 of 23 entries old, 18 of 23
+  new, 76 of 93 in four local games (few entries: a hint). Goals 3 old and 4 new, too few to tell. The machine (t3a.micro)
+  is fast enough: the bot's process took about 9% of a processor; a step takes 0.04 ms here, 1.4 ms at the 99th percentile.
 - Visitors (fixed 2026-12-18): the port is open to the internet, and any dropped connection (a port scan, the
   launcher's own check, a wrong password, a spectator leaving) once counted as the opponent leaving: the bot let go
   of its controller, in mid-game for good. Now only the person holding the other controller counts, by the nickname

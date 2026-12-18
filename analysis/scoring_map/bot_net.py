@@ -353,6 +353,26 @@ def no_flips(rom):
     return d[0xBC06:0xBC08] == b"\x4e\xb9" and d[at:at + 6] == bytes.fromhex("08380003c2f6")
 
 
+class Newest:
+    """Which looks at the frame counter are a frame the game has never played. Netplay goes back a few frames to correct a
+    wrong guess of the other side's input and plays them again at once; the bot must neither see nor count those. Until
+    2026-12-18 it did: online (the user's first AWS game) 90-107 steps a second against 60, so its timings ran fast, it
+    decided on moments already over, and its presses (RetroArch takes one message a frame) queued up late.
+    After LOST s (real) of frames moving without a new highest one, a state was loaded or the game was reset: go on from there."""
+    LOST = 0.2
+
+    def __init__(self):
+        self.top, self.at = None, 0.0
+
+    def new(self, frame, now):
+        """Whether `frame` is a new one (the caller has read it and it differs from the last look)."""
+        d = (frame - self.top) & 0xFFFF if self.top is not None else 1
+        if d == 0 or d >= 0x8000 and now - self.at < self.LOST:
+            return False
+        self.top, self.at = frame, now
+        return True
+
+
 def run(folder, version, system="genesis", host=None, rom=None):
     """host: serve's RetroArch (a Popen): attached to by its pid, and the bot stops if it exits; rom: its ROM's file."""
     folder = Path(folder)
@@ -395,7 +415,8 @@ def run(folder, version, system="genesis", host=None, rom=None):
     print(f"attached to {EXE} (pid {emu.pid}); {sysm.name}, {sysm.label(version)}. Ctrl+C stops.", flush=True)
     BL.log_session("start", sysm.label(version))
     bot, team, last_frame, waiting = None, None, None, None
-    pace, back = [], [0]
+    pace, back, newest, stepped, logged = [], [0], Newest(), 0, 0
+    old_steps = os.environ.get("NHL94_NET_OLDSTEPS") == "1"     # a test's: the bot stepping at replayed frames too
     practice = None
     if os.environ.get("NHL94_NET_PRACTICE") == "1":
         if sysm.name == "genesis" and no_flips(rom):
@@ -440,19 +461,22 @@ def run(folder, version, system="genesis", host=None, rom=None):
                 # the host's pacing: new frames' spacing and the counter's steps back (its own rewinds), every 30 s (real)
                 now = time.perf_counter()
                 step = (frame - last_frame) & 0xFFFF if last_frame is not None else 1
-                if 0 < step < 50:
+                new = newest.new(frame, now)
+                if new:
                     pace.append(now)
-                elif 0xFFFF - 50 < step:
+                if 0xFFFF - 50 < step:
                     back[0] += 1
                 if pace and now - pace[0] > 30:
                     g = sorted(1000 * (b - a) for a, b in zip(pace, pace[1:]))
                     if g:
                         print(f"host pace: {len(pace) / (now - pace[0]):.1f} new frames a second, gap median "
                               f"{g[len(g) // 2]:.1f} ms, 95% under {g[-max(1, len(g) // 20)]:.1f} ms, longest {g[-1]:.0f} ms;"
-                              f" its own rewinds {back[0]}", flush=True)
+                              f" its own rewinds {back[0]}, the bot's steps {stepped}", flush=True)
                     pace.clear()
-                    back[0] = 0
+                    back[0] = stepped = 0
                 last_frame = frame
+                if not new and not old_steps:
+                    continue
                 if FRAMELOG:
                     FRAMELOG.write(f"{time.time():.4f} {frame}\n")
                 t = None
@@ -475,8 +499,17 @@ def run(folder, version, system="genesis", host=None, rom=None):
                     team, bot = t, sysm.bot(t, version)
                     print(f"the bot plays {'Home' if t == 0 else 'Away'} on controller {ports.mine}", flush=True)
                 live.refresh()
+                if not old_steps and sysm.frame(emu) != frame:      # the game moved on (or back) while it was read
+                    newest.top = (frame - 1) & 0xFFFF               # still to come, or the next one
+                    last_frame = None
+                    continue
                 buttons = bot.step(live)
+                stepped += 1
                 pad.hold(buttons)
+                if DEBUG:
+                    for x in getattr(bot, "log", [])[logged if logged <= len(bot.log) else 0:]:
+                        print(f"bot {x}", flush=True)
+                    logged = len(getattr(bot, "log", []))
                 if DEBUG and frame % 60 == 0:               # do the presses arrive? (NHL94_NET_DEBUG=1)
                     print(f"frame {frame}: pressing {' '.join(buttons) or '-'}; the game's pads $BEEF {BL.byte(emu, 0xBEEF):02X}"
                           f" $BEF1 {BL.byte(emu, 0xBEF1):02X}", flush=True)
