@@ -92,7 +92,7 @@ def states(rom, out, fourway):
             if len(got) >= 12:
                 break
             continue
-        if _ % 25 == 0 and not (e.b(GMODE) & 1) and all(0 <= p.player(q) < 12 for q in (1,)) and 40 < e.w(CLOCK) < 296:
+        if _ % 25 == 0 and not (e.b(GMODE) & 1) and all(0 <= p.player(q) < 12 for q in (1,)) and 40 < e.w(CLOCK):    # any period length
             c = e.w(CLOCK)
             e.run(40)
             if e.w(CLOCK) != c:

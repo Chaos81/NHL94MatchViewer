@@ -14366,6 +14366,17 @@ and `snes_noflips_check.py person|compare|games|replay`.
   at 120). dopass's bra.w makes the clear an ordinary pass in whatever passdir holds; OneTimerTarget sent it up-ice.
   Just before the clear 9 of the 28 carriers faced their own net and 4 sideways, so passdir = facedir could still
   send some back; up-ice by pfgoal suggested instead.
+- For people only (2026-12-18, for the online bot's ROMs, then the option itself): gens_retail_noflips (BDFEA348),
+  gens_1v1_noflips (84EC0B7F), nhl95_noflips_people (DB75213D). dopass's beq.w is the original's again ($BC84, '95
+  $84528), so the computer's clears are lifted up-ice as before; only the setpassmode hook stays. Byte differences
+  from the originals: the hook, its code, the checksum, the self-check. A person, 12 moments each: A tapped, held,
+  twice, with the dpad, for the goalie, in every zone never flipped (the originals nearly always); box picks keep the
+  puck; '95's fake shot (11 of 12 in the attacking zone) and drop pass (11 of 12) as on the original; C shots and
+  presses without the puck identical frame for frame; B passes the same receiver and release frame every time, some
+  skater positions up to 7 off later (the hook's extra instructions), 1-on-1 identical. The computer: the saved clears
+  (NHL '94 10, '95 13) the same flip and outcome on both ROMs; 3 whole games a ROM: 1-on-1 and '95 identical carry for
+  carry ('95 11 flips, 1-on-1 none), retail diverging (9 flips against 12), no hang. The Genesis bot: 2 whole games on
+  each NHL '94 build, no hang or error, and both hosted from the cloud bundle with a scripted player joining.
 
 NOSE4Web's third fight moves builds (2026-12-17): nhl94_fight_moves3 (B1F8D9B6) and cdl12_fight_moves3 (B5438398),
 against moves2 only the fight code changed (about 160 bytes from $FFBBD; CDL 12 $1ED1E9) and the header checksum: the
