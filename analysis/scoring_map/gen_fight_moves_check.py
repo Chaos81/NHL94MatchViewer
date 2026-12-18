@@ -31,6 +31,9 @@ taken while winding up or charged).
 Each scenario: temp2 frame by frame (bits, wound-up count), the first hit's size, hits taken, the
 held fighter's punches. Then the fight is played on with pad 1 idle. OUT/person.jsonl.
 
+taps ROM OUT.json STATES: C held 1 to 200 frames, and tapped twice, from `person`'s saved moments with the idle opponent
+held 19 px away: the frame and size of every hit (charge2, 2026-12-18).
+
 python gen_fight_moves_check.py games|person ROM OUT GAMES [FIRST]"""
 import os
 import json
@@ -359,7 +362,40 @@ def play(rom, out, games, first, person):
               flush=True)
 
 
+def taps(rom, out, sdir, gap=19):
+    """Pad 1's C held N frames, or tapped twice (2 frames, let go G frames, 2 frames), from each saved ready moment, the
+    other fighter kept idle and held GAP px away: every frame from the press to each hit, and its size. One JSON list."""
+    lowload.gentle()
+    e, res = Emu(rom), []
+    plans = [(f"hold{n}", n, [(0, n)]) for n in (*range(1, 13), 15, 20, 25, 28, 29, 30, 31, 32, 45, 60, 100, 118, 119,
+                                                 120, 121, 125, 200)]
+    plans += [(f"two_{g}", 2, [(0, 2), (2 + g, 4 + g)]) for g in range(1, 11)]
+    for st in sorted(Path(sdir).glob("ready_*.state")):
+        meta = json.loads(st.with_suffix(".json").read_text())
+        rm, rt, base = R(meta["me"]), R(meta["them"]), st.read_bytes()
+        for name, n, press in plans:
+            for delay in (5, 10, 15, 20, 25, 30):
+                e.unserialize(base)
+                side, rows = 1 if s16(e.w(rt)) >= s16(e.w(rm)) else -1, []
+                for i in range(delay + max(b for _, b in press) + 60):
+                    e.setb(rt + 0x62, e.b(rt + 0x62) | 8)
+                    x, y = s16(e.w(rm)), s16(e.w(rm + 0x14))
+                    for at, v in ((0, x + side * gap), (0x1C, x + side * gap), (0x14, y), (0x20, y)):
+                        e.setw(rt + at, v & 0xFFFF)
+                    e.run(1, hold=["C"] if any(delay + a <= i < delay + b for a, b in press) else [])
+                    me, them = snap(e, meta["me"]), snap(e, meta["them"])
+                    rows.append((me["fr"], me["t2"], me["spa"], them["t3"]))
+                hits = [(i - delay, rows[i - 1][3] - rows[i][3]) for i in range(1, len(rows)) if rows[i][3] < rows[i - 1][3]]
+                res.append(dict(st=st.stem, plan=name, n=n, d=delay, hits=hits, frames=[r[0] for r in rows[delay:]],
+                                t2=[r[1] for r in rows[delay:]]))
+        lowload.breathe()
+    Path(out).write_text(json.dumps(res))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "taps":
+        taps(*sys.argv[2:5])
+        sys.exit()
     if sys.argv[1] == "trace":
         trace(sys.argv[2], sys.argv[3], int(sys.argv[4]))
         sys.exit()

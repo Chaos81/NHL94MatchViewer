@@ -14397,6 +14397,18 @@ grab-back fix kept, the computer punching out of about one grab in three.
   hit frame), the computer's ordinary punch the same 8 + 1 on both ROMs. Trial 3: C held 1-3 frames hits after 6,
   3 frames (0.05 s real) sooner than the computer's or the baseline's; held 6 after 8, held 12 after 14 (an uncharged
   hold waits for the release, then 2), held 40 a 2 after 42-43. 24 presses each, every one landed.
+- The tap fixed (charge2, 2026-12-18, NHL '94 and CDL 12; letting go now leaves what remains of the 6-frame wind-up):
+  `gen_fight_moves_check.py taps`, the idle opponent held 19 px away, six saved moments x 6 press times on NHL '94, four
+  x 6 on CDL 12. NHL '94: C held 1-7 frames hits after 9, as on the baseline, 252 of 252 (trial 3: 6-9); held 8-200 the
+  same frames and sizes as trial 3, 792 of 792 (8 hits after 10, 28 after 30-31; a 2 from 29 frames held, not 30, as in
+  trial 3; by itself after 121 for any hold of 119 or more). Two quick taps 1-10 frames apart: one hit after 9, the
+  second press neither restarts the wind-up nor adds a hit. CDL 12 against a scratch copy with the charge switched off
+  (the same patch on NHL '94 gives the baseline's hits, 1,404 of 1,404): 155 of 168 the same frame, 13 a frame or two
+  off, all in one saved moment whose game steps were uneven (1 or 2 frames).
+  Grabs then C or B: 156 and 104, every one hit 6 frames (CDL 12 twice 7) after the hold, the same as trial 3.
+  A hit while winding up still clears the charge. The computer from the same moments: five of six the same hits as
+  trial 3, the sixth parts after 733 frames; trial 3 itself with 12 nops added parts in four of six, so a seed's games
+  can't be compared between builds one by one. Six computer games (24 fights) and eight with pad 1: no freeze.
 - Real fighting ratings: `NHL94_FIGHT_REAL=2` holds every rating at 14 so fights start, and gives each fighter his own
   rating back (read when he first appears) while pf2fight is set. 6 games, 16 fights (ratings mostly 2-4): every one a
   knockout, 689 frames, 9.9 hits, 35 punches; the higher-rated fighter won 8 of 15.
