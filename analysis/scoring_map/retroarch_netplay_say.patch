@@ -1,0 +1,89 @@
+diff --git a/command.c b/command.c
+index d3fc216..a42eaba 100644
+--- a/command.c
++++ b/command.c
+@@ -685,6 +685,14 @@ bool command_show_osd_msg(command_t *cmd, const char* arg)
+ }
+ 
+ 
++#ifdef HAVE_NETWORKING
++/* A netplay chat line without the typing box, for a host run by a program. */
++bool command_netplay_say(command_t *cmd, const char *arg)
++{
++   return netplay_say(arg);
++}
++#endif
++
+ bool command_load_state_slot(command_t *cmd, const char *arg)
+ {
+    char state_path[16384];
+diff --git a/command.h b/command.h
+index 2d690a9..0c3c203 100644
+--- a/command.h
++++ b/command.h
+@@ -416,6 +416,9 @@ bool command_get_status(command_t *cmd, const char* arg);
+ bool command_get_config_param(command_t *cmd, const char* arg);
+ bool command_show_osd_msg(command_t *cmd, const char* arg);
+ bool command_load_state_slot(command_t *cmd, const char* arg);
++#ifdef HAVE_NETWORKING
++bool command_netplay_say(command_t *cmd, const char* arg);
++#endif
+ bool command_play_replay_slot(command_t *cmd, const char* arg);
+ #ifdef HAVE_CHEEVOS
+ bool command_read_ram(command_t *cmd, const char *arg);
+@@ -432,6 +435,9 @@ static const struct cmd_action_map action_map[] = {
+    { "GET_STATUS",       command_get_status,       "No argument" },
+    { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
+    { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
++#ifdef HAVE_NETWORKING
++   { "NETPLAY_SAY",      command_netplay_say,      "<netplay chat line>" },
++#endif
+ #if defined(HAVE_CHEEVOS)
+    /* These functions use achievement addresses and only work if a game with achievements is
+     * loaded. READ_CORE_MEMORY and WRITE_CORE_MEMORY are preferred and use system addresses. */
+diff --git a/network/netplay/netplay.h b/network/netplay/netplay.h
+index ea027f5..661b191 100644
+--- a/network/netplay/netplay.h
++++ b/network/netplay/netplay.h
+@@ -120,6 +120,9 @@ struct netplay_host_list
+    size_t size;
+ };
+ 
++/* Send a chat line as this player (the NETPLAY_SAY command). */
++bool netplay_say(const char *line);
++
+ struct netplay_chat_buffer
+ {
+    struct
+diff --git a/network/netplay/netplay_frontend.c b/network/netplay/netplay_frontend.c
+index f7c01e8..0666b17 100644
+--- a/network/netplay/netplay_frontend.c
++++ b/network/netplay/netplay_frontend.c
+@@ -5181,6 +5181,27 @@ static void netplay_send_chat(void *userdata, const char *line)
+    menu_input_dialog_end();
+    retroarch_menu_running_finished(false);
+ }
++
++/* As netplay_send_chat, without the menu's typing box. */
++bool netplay_say(const char *line)
++{
++   char msg[NETPLAY_CHAT_MAX_SIZE];
++   netplay_t *netplay = networking_driver_st.data;
++
++   if (string_is_empty(line) || !netplay_chat_check(netplay))
++      return false;
++
++   strlcpy(msg, line, sizeof(msg));
++
++   if (netplay->is_server)
++   {
++      netplay_relay_chat(netplay, netplay->nick, msg);
++      netplay_show_chat(netplay, netplay->nick, msg);
++      return true;
++   }
++   return netplay_send_raw_cmd(netplay, &netplay->connections[0],
++         NETPLAY_CMD_PLAYER_CHAT, msg, strlen(msg));
++}
+ #endif
+ 
+ /**

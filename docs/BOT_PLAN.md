@@ -449,6 +449,18 @@ setup DIR` / `serve DIR ROM`):
   switches, Genesis and SNES both ways, the port open again 1.4-1.7 s (real) after the typing began. While the chat box
   is open the game runs on and the person's controller does nothing. The bot can't answer: RetroArch takes no chat text
   from outside programs.
+- **The bot speaking in netplay chat** (tried 2026-12-18, the user's question; not in the live bundle): RetroArch's own
+  chat function is only wired to its typing box, so `retroarch_netplay_say.patch` (for RetroArch 1.17.0, the host's copy
+  only) adds a network command, `NETPLAY_SAY text`. A patched host against an unmodified RetroArch, Genesis and SNES (the
+  SNES with 25 ms (real) of delay each way): every line on the player's screen within about 0.1 s (real), no drop, no
+  desync, the pace unchanged. Nothing is sent when nobody is playing. A line fades over 15 s (real), five show at once,
+  96 characters at most, but a 4:3 window cuts them off after about 33 behind "NHL94 Bot: " (39 behind "Bot: "). Before it
+  goes live: bot_net.py must skip the bot's own lines when it follows the log (one worded "X has joined as player 1" was
+  read as a join), and the patched RetroArch must replace the official one in the bundle and be tested there.
+- **Notes after a game** (trial 2026-12-18, Genesis, no server part yet): rules on a converted match file, no language
+  model: the score, the chances (xG), then the facts furthest from the usual in people's games. The advice to pass up
+  low-chance shots rests on 37 games between two people: shots under 0.15 xG scored 17 of 508 (3%), one-timers 116 of
+  321 (36%).
 - Visitors (fixed 2026-12-18): the port is open to the internet, and any dropped connection (a port scan, the
   launcher's own check, a wrong password, a spectator leaving) once counted as the opponent leaving: the bot let go
   of its controller, in mid-game for good. Now only the person holding the other controller counts, by the nickname
