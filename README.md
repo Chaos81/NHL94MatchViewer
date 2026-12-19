@@ -73,7 +73,7 @@ These recordings say where they come from in their `capture.json`: `source` has 
 December 2026, which are dated when they were watched). `unreliable` says why a recording can't be trusted: its replay
 stopped matching, or netplay had to be resynced during the game. It can be watched, but counts in no season. One that
 has every frame from the opening faceoff through the first game minute also gets a `match_id`, the same for every
-recording of that match, live or from its replay.
+recording of that match, live or from its replay: the season counts a match once, however often it was recorded.
 
 How it works: [`tools/systems/chaos.py`](tools/systems/chaos.py). `python tools/systems/chaos.py` checks that a game is
 found.

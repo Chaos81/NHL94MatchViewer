@@ -493,8 +493,10 @@ def look_for_game():
     # Looked for all the time, not only when asked (the helper asks every 2 s): a spectator's app catches up with a
     # game within seconds of being started, and only what it runs once it is connected to is seen
     f = find_feed()
-    while not f and time.monotonic() - asked < 3:
+    while not f:
         time.sleep(0.1)
+        if time.monotonic() - asked >= 3:                     # nobody asks any more, or leave() was called
+            break
         f = find_feed()
     if not f:
         last = None

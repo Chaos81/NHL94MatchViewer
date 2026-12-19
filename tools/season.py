@@ -857,13 +857,36 @@ def heat_file(name):
                    + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
 
 
+def capture(name, captures=None):
+    """A recording's capture.json, or {}."""
+    try:
+        return json.loads(((captures or ROOT / "captures") / name / "capture.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def unreliable(name, captures=None):
     """Why a recording can't be trusted (capture.json's "unreliable": a replay that stopped matching its recording,
     netplay sides whose games differed), or None. Such a game can be watched but counts in no season."""
-    try:
-        return json.loads(((captures or ROOT / "captures") / name / "capture.json").read_text(encoding="utf-8")).get("unreliable")
-    except (OSError, ValueError):
-        return None
+    return capture(name, captures).get("unreliable")
+
+
+def same_match(games, captures=None):
+    """{a recording left out: the one that counts} for the summaries of matches recorded more than once (the same
+    "match_id" in capture.json: live as a spectator, and again from its replay). A whole game counts before a part of
+    one, then the longer part, a live recording before a replay's, and the first recorded."""
+    found, out = {}, {}
+    for g in games:
+        info = capture(g["name"], captures)
+        if info.get("match_id"):
+            whole = bool(g.get("fromStart") and g.get("finished"))
+            replay = (info.get("source") or {}).get("mode") == "replay"
+            order = (not whole, 0 if whole else -(g.get("seconds") or 0), replay, g["name"])
+            found.setdefault(info["match_id"], []).append((order, g["name"]))
+    for same in found.values():
+        same.sort()
+        out.update({name: same[0][1] for _, name in same[1:]})
+    return out
 
 
 def season():
@@ -884,6 +907,8 @@ def season():
             heat_file(path.stem)
         except Exception as e:
             print(f"season: no heat map for {path.stem}: {e}", file=sys.stderr)
+    same = same_match(games)
+    games = [g for g in games if g["name"] not in same]
     seasons, teams = load_seasons(), rom_teams()
     keys = {f"{g.get('system', 'genesis')}:{g.get('rom') or '?'}" for g in games} | set(teams) | {s["rom"] for s in seasons}
     try:
@@ -893,7 +918,7 @@ def season():
         print(f"season: no ROM names: {e}", file=sys.stderr)
         names = {}
     return {"games": sorted(games, key=lambda g: g.get("date") or "", reverse=True), "seasons": seasons,
-            "romTeams": teams, "romNames": names}
+            "romTeams": teams, "romNames": names, "sameMatch": same}
 
 
 def write_season_file():

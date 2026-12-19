@@ -428,6 +428,7 @@ retroarch = RetroArch(1, final()[24 * 7:])
 H.status.set("waiting", say=False)
 while H.status.state != "recording":                          # one game at a time: Port Two's comes after it
     time.sleep(0.05)
+time.sleep(0.5)                                               # (a look for it under way has ended)
 app = App(menus() + final(), "watch", stay=True)
 time.sleep(20)
 check(sorted("source" in d[0] for d in done) == [False, True], f"both left at a final score: each game recorded once ({len(done)} recordings)")
