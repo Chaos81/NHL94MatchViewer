@@ -716,6 +716,10 @@ def reader_fingerprint():
     import hashlib
     import inspect
     h = hashlib.sha1()
+    if getattr(sys, "frozen", False):   # the packaged helper has no source to read: the .exe itself stands for its code
+        exe = Path(sys.executable).stat()   # (until 2026-12-19 this failed there, and no game could be converted)
+        h.update(f"exe {exe.st_size} {exe.st_mtime_ns}".encode())
+        return h.hexdigest()
     for f in sorted((Path(__file__).resolve().parent / "systems").glob("*.py")):
         h.update(f.read_bytes())
     h.update(inspect.getsource(Capture).encode())

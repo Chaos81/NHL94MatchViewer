@@ -88,7 +88,8 @@ for the user's online league community (RetroArch 1.17, Genesis Plus GX and Snes
   is left out; the viewer's Help without "Watching live", between `<!-- broadcast` markers), but keeps the local
   stream mode (`--live-local`). Broadcasting is the user's alone, from Python (their git-ignored live launcher).
   Releases: the user uploads `dist\NHL94 Helper.zip` to a GitHub release by hand (README's Download points at
-  releases/latest); before each, rebuild with the helper closed, start the exe once against an empty `NHL94_HOME`
+  releases/latest); before each, rebuild with the helper closed, convert a Genesis, a SNES and a 2 MB SNES game with it
+  (`python tests/exe_convert.py EXE CAPTURE ...`: 0.1.0 recorded but could not convert), start the exe once against an empty `NHL94_HOME`
   (and `--broadcast` must say it isn't part of this build), and scan the exe (inflated too) for the leak check's
   strings and any S3 code. Licence: MIT (`LICENSE`).
 - `tools/export_match.py`: recording -> `matches/<name>.js` (`--live` worker mode for the broadcast). `analyse()` runs

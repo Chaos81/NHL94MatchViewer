@@ -25,6 +25,7 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name "NHL94 Help
   --add-data "%VIEWER%;." --add-data "%ROOTDIR%\helper.html;." --add-data "%ROOTDIR%\season.html;." --add-data "%ROOTDIR%\overlay.html;." --add-data "%ROOTDIR%\rink_gens.js;." ^
   --add-data "%ROOTDIR%\rink_benches.js;." --add-data "%ROOTDIR%\rink_gens.png;." ^
   --add-data "%ROOTDIR%\rink_snes.js;." --add-data "%ROOTDIR%\rink_benches_snes.js;." --add-data "%ROOTDIR%\rink_snes.png;." ^
+  --add-data "%ROOTDIR%\tools\systems\snes_spa_retail.json;systems" ^
   --distpath "%DIST%" --workpath "%ROOTDIR%\build\pyinstaller" --specpath "%ROOTDIR%\build" ^
   "%ROOTDIR%\tools\helper_main.py"
 if errorlevel 1 exit /b 1
