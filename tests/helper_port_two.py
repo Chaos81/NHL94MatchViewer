@@ -1,6 +1,6 @@
 """Test of the helper with Port Two (tools/systems/chaos.py) that needs no Port Two, recording or ROM: a stand-in for
 the app serves a made-up Genesis game over the same WebSocket messages, as a spectator's app, a replay and so on, and
-what the helper records is compared with what was sent. About 20 seconds; nothing is converted. Exit code 1 if a check
+what the helper records is compared with what was sent. About a minute; nothing is converted. Exit code 1 if a check
 fails.
 
 python tests/helper_port_two.py
@@ -33,7 +33,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import nhl94_helper as H  # noqa: E402
 from systems import chaos, genesis, snes  # noqa: E402
 
-genesis.attach = snes.attach = lambda: None     # a RetroArch open on this computer stays out of it
+retroarch = None                                # the stand-in for RetroArch, where a check has one
+genesis.attach = lambda: retroarch if retroarch and not retroarch.closed else None     # a real one stays out of it
+snes.attach = lambda: None
 failed = 0
 
 
@@ -96,7 +98,9 @@ class App:
     def __init__(self, frames, mode, skip=(), first=0, then=(), **info):
         """frames: the first session's, numbered from `first` (above 0, the rest went unseen), without the ones in
         `skip`; then: the next session's. info: more for the app's info message; what is in `late` comes after the
-        frames, and what is in `next` with the next session."""
+        frames, and what is in `next` with the next session. stay: no end, the app stays open, paused at the last
+        frame. pause: (frame, function): the function is called before that frame is sent."""
+        self.stay, self.pause = info.pop("stay", False), info.pop("pause", None)
         self.first, self.late, self.next = first, info.pop("late", None), info.pop("next", {})
         self.frames, self.then, self.skip = [chaos.swap(f) for f in frames], [chaos.swap(f) for f in then], set(skip)
         self.info = {"type": "info", "id": 0, "frame": 0, "api": 1, "app": "Port Two", "version": "test", "system": "Genesis",
@@ -104,6 +108,7 @@ class App:
                      "ended": False, "fps": 59.9227, "ramSize": 0x10000, "romSize": len(ROM), "bwramSize": 0,
                      "play_desync": False, "desync_frame": -1, "played_at": None,
                      "start_reason": "start" if mode == "watch" else None, "last_desync": None, **info}
+        self.sending = threading.Lock()
         self.asked = []                                       # every message the helper sent
         self.server = socket.socket()
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -137,7 +142,8 @@ class App:
         head = bytes([0x82 if isinstance(message, bytes) else 0x81])
         n = len(data)
         head += bytes([n]) if n < 126 else b"\x7e" + struct.pack(">H", n) if n < 65536 else b"\x7f" + struct.pack(">Q", n)
-        self.sock.sendall(head + data)
+        with self.sending:
+            self.sock.sendall(head + data)
 
     def serve(self):
         head = b""
@@ -166,9 +172,14 @@ class App:
             self.send({"type": "data", "id": m["id"], "session": 1, "frame": 0, "data": data.hex()})
         elif m["cmd"] == "subscribe":
             self.send({"type": "subscribed", "id": m["id"], "size": sum(n for _, _, n in ranges)})
-            if not self.info["readable"]:
-                return
+            if self.info["readable"]:                         # in a thread: reads are answered meanwhile
+                threading.Thread(target=self.send_game, args=(m, ranges), daemon=True).start()
+
+    def send_game(self, m, ranges):
+        try:
             for i, f in enumerate(self.frames):
+                if self.pause and i == self.pause[0]:
+                    self.pause[1]()
                 if i not in self.skip:
                     self.send(b"RAM1" + struct.pack("<III", m["id"], 1, self.first + i) + b"".join(f[a:a + n] for _, a, n in ranges))
             if self.late:
@@ -179,7 +190,10 @@ class App:
                 self.send(self.info)
                 for i, f in enumerate(self.then):
                     self.send(b"RAM1" + struct.pack("<III", m["id"], 2, i) + b"".join(f[a:a + n] for _, a, n in ranges))
-            self.send({**self.info, "ended": True})
+            if not self.stay:
+                self.send({**self.info, "ended": True})
+        except OSError:
+            pass                                              # closed
 
     def close(self):
         self.server.close()
@@ -189,6 +203,23 @@ class App:
             except OSError:
                 pass
             self.sock.close()
+
+
+class RetroArch:
+    """What the helper asks of RetroArch: the memory as it is now. At the menus first, then GAME as time passes."""
+    system = genesis.NAME
+
+    def __init__(self, menus_s):
+        self.start, self.closed = time.perf_counter() + menus_s, False
+
+    def read(self, offset, size):
+        if self.closed:
+            return None
+        i = int((time.perf_counter() - self.start) * 24)
+        return (menus(1)[0] if i < 0 else GAME[min(i, len(GAME) - 1)])[offset:offset + size]
+
+    def dump_rom(self):
+        return None, ["00000000", "00000000"]
 
 
 # ------------------------------------------------------------------------------------------------------- the checks
@@ -301,6 +332,67 @@ check(len(two) == 2 and "unreliable" not in two[0][0] and two[0][0].get("match_i
       and two[1][0].get("match_id") == (other or {}).get("match_id"), "a player joins and the game restarts: two recordings, each with its own ID")
 loaded = play(menus() + GAME[:half], "watch", recordings=2, then=GAME[:half], next={"start_reason": "state"})
 check(len(loaded) == 2 and "match_id" not in loaded[1][0], "a state loaded from earlier in the game: two recordings, no ID for the second")
+
+
+def beside(frames, what, recordings=0):
+    """With Port Two left open at the last of these frames (`recordings` made by then), a game started in RetroArch:
+    what is recorded."""
+    global retroarch
+    done.clear()
+    app = App(frames, "watch", stay=True)
+    end = time.time() + 20
+    while not (chaos.last and chaos.last.frame and chaos.last.frame[2] == len(frames) - 1
+               and len(done) == recordings) and time.time() < end:
+        time.sleep(0.05)
+    before = recordings
+    retroarch = RetroArch(3)
+    time.sleep(2.5)
+    check(chaos.last is not None and len(done) == before, f"{what}, RetroArch at its menus: Port Two is kept")
+    time.sleep(3.5)                                           # its game has been on for 3 s
+    rec, let_go = H.status.game, chaos.feed is None
+    retroarch.closed = True
+    while len(done) == before and time.time() < end:
+        time.sleep(0.05)
+    got = done[before] if len(done) > before else (None, [])
+    top = struct.unpack_from("<H", got[1][0], 0x1000 + genesis.CLOCK - 0xC400)[0] if got[1] else 0
+    check(bool(got[0]) and "source" not in got[0] and bool(rec) and let_go, f"{what}: a game started in RetroArch is recorded")
+    check(top >= struct.unpack_from("<H", GAME[24], genesis.CLOCK)[0], f"{what}: from its first second (the clock at {top})")
+    retroarch = None
+    time.sleep(2.5)
+    check(chaos.last is not None, f"{what}: and with RetroArch closed, Port Two is found again")
+    app.close()
+    time.sleep(0.5)
+
+
+def final():
+    """The end of a game: the third period's last seconds, 1-0, and the final horn."""
+    frames = []
+    for i in range(24 * 20):
+        ram = bytearray(GAME[i % len(GAME)])
+        struct.pack_into("<H", ram, genesis.CLOCK, max(0, 10 - i // 24))
+        struct.pack_into("<H", ram, genesis.PERIOD, 2 if i < 24 * 9 else 3)
+        struct.pack_into("<H", ram, genesis.HOME_SCORE, 1)
+        struct.pack_into("<H", ram, genesis.AWAY_SCORE, 0)
+        frames.append(bytes(ram))
+    return frames
+
+
+beside(menus(), "Port Two at its menus")
+beside(menus() + final(), "Port Two after a final horn", recordings=1)
+
+
+def retroarch_starts():
+    global retroarch
+    while H.status.state != "recording":                      # the frames so far are read first
+        time.sleep(0.05)
+    retroarch = RetroArch(0)
+    time.sleep(5)
+
+
+kept, all_samples, _ = play(menus() + GAME, "watch", pause=(len(GAME) // 2, retroarch_starts))
+check(bool(kept) and all_samples == samples and "source" in kept, "a game paused while it is recorded: RetroArch doesn't cut it short")
+retroarch.closed, retroarch = True, None
+time.sleep(1)
 none, _, _ = play(GAME, "play", seconds=5)
 check(none is None, "a netplay player's game is not recorded")
 

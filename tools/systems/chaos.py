@@ -1,4 +1,4 @@
-"""NHL '94 in Port Two (https://github.com/Chaos81/port-two), an emulator that offers its memory to other
+"""NHL '94 in Port Two, an emulator that offers its memory to other
 programs on the same computer: no reading another program's memory, so it works on Windows, macOS and Linux alike.
 
 The app must have Options > Companion apps turned on. It then listens on ws://127.0.0.1:8095 (or the next free port up
@@ -516,6 +516,15 @@ def look_for_game():
     emu.p_feed, emu.alive_now = f, game.alive
     last = emu
     return emu
+
+
+def leave():
+    """Done with the app for now, for a game in RetroArch: the connection is closed, so its frames don't pile up unread
+    and none from long ago are recorded as a game later. attach() connects again."""
+    global feed, last
+    if feed:
+        feed.close()
+    feed = last = None
 
 
 def waiting():

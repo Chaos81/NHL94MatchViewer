@@ -25,11 +25,16 @@ def of_match(m):
     return get(m.get("system"))
 
 
-def attach(wait=0.25):
-    """Whichever system's emulator is running with a game loaded, or None: RetroArch, then Port Two (chaos.py; wait:
-    the longest to spend on it, in seconds)."""
+def attach_retroarch():
+    """RetroArch with a game of either system loaded, or None."""
     for system in SYSTEMS.values():
         emu = system.attach()
         if emu:
             return emu
-    return chaos.attach(wait)
+    return None
+
+
+def attach(wait=0.25):
+    """Whichever system's emulator is running with a game loaded, or None: RetroArch, then Port Two (chaos.py; wait:
+    the longest to spend on it, in seconds)."""
+    return attach_retroarch() or chaos.attach(wait)

@@ -75,7 +75,9 @@ for the user's online league community (RetroArch 1.17, Genesis Plus GX and Snes
   `seconds_now`), on Windows, macOS (`NHL94 Helper.command`) and Linux. Its recordings have `source` and `match_id`
   (the same for every recording of a match: `Recording.match_id`) in capture.json (the season page doesn't use
   them yet), `played_at` (UTC; a replay's game is listed by it) and, when the game can't be trusted, `unreliable`
-  (`season.unreliable`: in no season). A new session in the app ends a recording, unless the same game goes on (a resync). Test: `python tests/helper_port_two.py` (no Port Two, recording or ROM needed).
+  (`season.unreliable`: in no season). A new session in the app ends a recording, unless the same game goes on (a resync). While Port Two is idle the helper keeps looking for RetroArch and goes over to it
+  once a game is on there (`RetroArchBeside`). Test: `python tests/helper_port_two.py` (no Port Two, recording or ROM needed).
+  A new module the tools import also goes in `TOOLS` in `play_bot/rec_worker.js` (`python tests/webrec_files.py` checks).
 - `NHL94 Helper.bat` / `dist\NHL94 Helper.exe`: `tools/nhl94_helper.py` waits for RetroArch, records each game (live
   play only), converts it, serves http://localhost:9494/helper.html (games list, viewer, season page). Live broadcast:
   `--broadcast <channel> --bucket <bucket>` with `tools/live_broadcast.py` (user's launcher not in git).

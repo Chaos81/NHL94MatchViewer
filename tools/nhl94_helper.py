@@ -50,6 +50,7 @@ INDEX_FILE = ROOT / "matches" / "games.json"
 # 2026-10-14_1540_CGY-BOS without it gives an identical match), so every 10 s rather than every second.
 SAMPLE_S, FULL_EVERY_S = 0.015, 10.0
 MIN_GAME_S = 45          # shorter recordings (a few seconds of play, then back to the menus) are not kept
+RETROARCH_S = 2.0        # while Port Two is open and idle, look for a game in RetroArch this often
 FINAL_WAIT_S = 3.0       # keep recording this long after the final horn
 LIVE_FLUSH_S = 2.0       # make the recording readable this often: for the live broadcast (tools/live_broadcast.py), and
                          # so a recording cut off by the helper closing mid-game loses only its last seconds
@@ -618,13 +619,39 @@ def convert(rec, why):
             broadcaster.end(ROOT / "matches" / f"{rec.name}.js", rec.live_name)  # the whole game, as converted
 
 
+class RetroArchBeside:
+    """RetroArch, looked for every RETROARCH_S while Port Two is open with nothing being recorded: at its menus, paused
+    before a game or left at a final score, it must not keep a game in RetroArch from being recorded."""
+
+    def __init__(self):
+        self.emu, self.next = None, 0.0
+
+    def game(self, emu):
+        """RetroArch, once a game is on in it, if `emu` is Port Two (then let go of); else None. Not before: while
+        neither has a game on, the next one may be Port Two's. Once found it is read often, so as not to miss the
+        opening faceoff."""
+        if getattr(emu, "program", None) != systems.chaos.Game.program or time.perf_counter() < self.next:
+            return None
+        try:
+            self.emu = self.emu or systems.attach_retroarch()
+            live = self.emu and look(self.emu, systems.get(self.emu.system).View).live
+        except ConnectionError:                             # closed since
+            self.emu = live = None
+        self.next = time.perf_counter() + (SAMPLE_S if self.emu else RETROARCH_S)
+        if not live:
+            return None
+        systems.chaos.leave()
+        found, self.emu = self.emu, None
+        return found
+
+
 def watch():
     """The main loop: wait for the emulator and a game, record it, hand it over, and again."""
-    emu = None
+    emu, beside, found = None, RetroArchBeside(), None
     while True:
         try:
             if emu is None:
-                emu = systems.attach()
+                emu, found = found or systems.attach(), None
                 if emu is None:
                     status.set("waiting", systems.chaos.waiting() or "Waiting for RetroArch or Port Two with NHL '94 loaded")
                     time.sleep(2)
@@ -641,6 +668,10 @@ def watch():
                 # the scouting screen and the first faceoff: the rolls are made before the scouting screen
                 panel = tonight_panel(emu, systems.get(emu.system), rom_path, view.teams, "pregame") if not view.in_menus else None
                 status.set("ready", "NHL '94 is running; waiting for a game to start", {"tonight": panel} if panel else None)
+                found = beside.game(emu)
+                if found:
+                    emu = None
+                    continue
                 rest(emu, 0.25)
                 continue
             rec = Recording(emu, view, rom_path, fingerprint)
@@ -686,6 +717,10 @@ def watch():
                     # a rematch straight from the final screen never passes the menus: the next game's rolls are
                     # read here, before its first faceoff (they had shown only after it, 2026-11-17)
                     tonight_panel(emu, rec.system, rom_path, v.teams, "pregame")
+                    found = beside.game(emu)
+                    if found:
+                        emu = None
+                        break
                     rest(emu, 0.5)
         except ConnectionError:
             emu = None
