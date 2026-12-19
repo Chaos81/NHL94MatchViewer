@@ -363,7 +363,7 @@ class Recording:
         self.began = self.unreliable = None
         if hasattr(emu, "session"):
             layout["source"], self.began = emu.source, (emu.session, emu.frame[2], emu.played_at(emu.session, emu.frame[2]))
-        self.layout, self.session = layout, getattr(emu, "session", None)
+        self.layout, self.seen = layout, emu.frame[1:3] if self.began else None    # the last session and frame
         (self.folder / "capture.json").write_text(json.dumps(layout))
         (self.folder / UNFINISHED).write_text("recorded by the helper, not converted yet")
         self.fast = gzip.open(self.folder / "fast.bin.gz", "wb", compresslevel=3)
@@ -437,13 +437,19 @@ class Recording:
         # The game started over, or carries on from a save state (Port Two's netplay; systems/chaos.py). After a resync
         # it is the same game a moment later: one recording, marked, as the sides' games had come apart. Anything else
         # (a player joined and everyone restarted, another state) is another game.
-        if getattr(self.emu, "session", None) != self.session:
-            self.session = self.emu.session
+        if self.began and self.emu.session != self.seen[0]:
             if not (view.teams == old.teams and view.period == old.period and view.score == old.score
-                    and abs(view.clock - old.clock) <= RESYNC_S):
+                    and abs(view.clock - old.clock) <= RESYNC_S) or self.emu.start_reason == "start":
                 return "started over"
-            self.unreliable = self.unreliable or "netplay was resynced during the game"
-        self.check_desync()
+            self.check_desync()
+            if self.emu.start_reason == "resync":
+                self.unreliable = self.unreliable or "netplay was resynced during the game"
+            elif not (self.layout["source"]["mode"] == "watch" and self.emu.source["mode"] == "local"):
+                self.unreliable = self.unreliable or "the game went on from a save state"
+            # else netplay ended, and its host plays the same game on alone
+        if self.began:
+            self.seen = self.emu.frame[1:3]
+            self.check_desync()
         # A shootout after a tied game (SNES, NOSE4Web's season shootout): the game is cleared while it plays and comes
         # back with the winners' goal. Nothing recorded, no new game; the final result is kept for the converter.
         if getattr(view, "shootout", False):
@@ -509,7 +515,7 @@ class Recording:
         return None
 
     def check_desync(self):
-        if not self.unreliable and getattr(self.emu, "desynced", None) is not None:
+        if not self.unreliable and self.emu.desynced(*self.seen):
             self.unreliable = ("the replay stopped matching its recording" if self.layout["source"]["mode"] == "replay"
                                else "the netplay sides' games no longer matched")
 

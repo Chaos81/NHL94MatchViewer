@@ -137,7 +137,8 @@ class Feed:
         self.port, self.info, self.closed = port, None, False
         self.queue, self.queued, self.dropped = collections.deque(), 0, 0
         self.sessions = {}                                   # the latest info of each session: frames wait in the queue
-        self.ready = threading.Condition()
+        self.desyncs = {}                                    # the sessions known to have come apart: the failed check's
+        self.ready = threading.Condition()                   # frame, or -1 if that isn't known
         self.answers, self.next_id, self.sub, self.subs, self.ranges = {}, 100, 0, 0, {}
         self.sending = threading.Lock()
         threading.Thread(target=self.run, daemon=True).start()
@@ -190,8 +191,15 @@ class Feed:
         with self.ready:
             old, self.info = self.info, info
             self.sessions[info["session"]] = info
-            while len(self.sessions) > 50:
-                del self.sessions[min(self.sessions)]
+            if info.get("desync_frame", -1) >= 0:
+                self.desyncs[info["session"]] = info["desync_frame"]
+            # Told of it only once the next session is on: the resync can come in the same breath as the desync
+            last = info.get("last_desync")
+            if last and self.desyncs.get(last["session"], -1) < 0:
+                self.desyncs[last["session"]] = last["frame"]
+            for kept in self.sessions, self.desyncs:
+                while len(kept) > 50:
+                    del kept[min(kept)]
             if old and (game(old) != game(info) or old["readable"] and not info["readable"] or info.get("ended") and not old.get("ended")):
                 self.queue.append(END)
             subscribe = not old or game(old) != game(info)
@@ -312,18 +320,23 @@ class Game:
     def played_at(self, session, frame):
         """When a frame was played, in UTC: from the replay or the netplay session, or now for a game played here.
         None for a replay that doesn't say."""
-        info = self.feed.sessions.get(session) or self.feed.info
+        info = self.feed.sessions.get(session) or self.feed.info    # the latest: for a netplay session it can still change
         if info.get("played_at"):
             start = datetime.datetime.strptime(info["played_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
             return start + datetime.timedelta(seconds=frame / self.fps)
         return datetime.datetime.now(datetime.timezone.utc) if info["mode"] == "local" else None
 
+    def desynced(self, session, frame):
+        """Whether what was read of a session, up to this frame, may not be the game that was played: a replay that
+        stopped matching its recording, or netplay sides that differ."""
+        at = self.feed.desyncs.get(session)
+        return at is not None and (at < 0 or frame > at - CHECK_FRAMES)
+
     @property
-    def desynced(self):
-        """The frame of the check that failed, once the game read may no longer be the one that was played: a replay
-        that stopped matching its recording, or netplay sides that differ. None while all is well."""
-        at = self.session_info.get("desync_frame", -1)
-        return at if at >= 0 and self.frame and self.frame[2] > at - CHECK_FRAMES else None
+    def start_reason(self):
+        """How the session began: "start", "state" (from a save state) or "resync" (after a desync) in netplay, else
+        None. The first versions with this interface don't say: "resync", the one that matters."""
+        return self.session_info.get("start_reason", "resync" if self.source["mode"] == "watch" else None)
 
     def game_time(self):
         """Seconds of emulated time, up to this frame."""
@@ -383,6 +396,7 @@ class SnesEmulator(snes.Emulator):
     def __init__(self, game):
         super().__init__(game)
         self.name, self.advance, self.game_time, self.played_at = game.name, game.advance, game.game_time, game.played_at
+        self.desynced = game.desynced
 
     @property
     def gone(self):
@@ -405,8 +419,8 @@ class SnesEmulator(snes.Emulator):
         return self.p.source
 
     @property
-    def desynced(self):
-        return self.p.desynced
+    def start_reason(self):
+        return self.p.start_reason
 
     @property
     def unbroken(self):

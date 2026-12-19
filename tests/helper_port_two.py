@@ -96,13 +96,14 @@ class App:
     def __init__(self, frames, mode, skip=(), first=0, then=(), **info):
         """frames: the first session's, numbered from `first` (above 0, the rest went unseen), without the ones in
         `skip`; then: the next session's. info: more for the app's info message; what is in `late` comes after the
-        frames."""
-        self.first, self.late = first, info.pop("late", {})
+        frames, and what is in `next` with the next session."""
+        self.first, self.late, self.next = first, info.pop("late", None), info.pop("next", {})
         self.frames, self.then, self.skip = [chaos.swap(f) for f in frames], [chaos.swap(f) for f in then], set(skip)
         self.info = {"type": "info", "id": 0, "frame": 0, "api": 1, "app": "Port Two", "version": "test", "system": "Genesis",
                      "rom": "made up.bin", "crc": "00000000", "mode": mode, "readable": mode != "play", "session": 1,
                      "ended": False, "fps": 59.9227, "ramSize": 0x10000, "romSize": len(ROM), "bwramSize": 0,
-                     "play_desync": False, "desync_frame": -1, "played_at": None, **info}
+                     "play_desync": False, "desync_frame": -1, "played_at": None,
+                     "start_reason": "start" if mode == "watch" else None, "last_desync": None, **info}
         self.asked = []                                       # every message the helper sent
         self.server = socket.socket()
         self.server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -170,10 +171,11 @@ class App:
             for i, f in enumerate(self.frames):
                 if i not in self.skip:
                     self.send(b"RAM1" + struct.pack("<III", m["id"], 1, self.first + i) + b"".join(f[a:a + n] for _, a, n in ranges))
-            self.info.update(self.late)
-            self.send(self.info)
+            if self.late:
+                self.info.update(self.late)
+                self.send(self.info)
             if self.then:
-                self.info.update(session=2, play_desync=False, desync_frame=-1)
+                self.info.update(session=2, play_desync=False, desync_frame=-1, **self.next)
                 self.send(self.info)
                 for i, f in enumerate(self.then):
                     self.send(b"RAM1" + struct.pack("<III", m["id"], 2, i) + b"".join(f[a:a + n] for _, a, n in ranges))
@@ -272,12 +274,32 @@ check(bool(bad) and "stopped matching" in bad.get("unreliable", ""), f"a replay 
 good, _, _ = play(menus() + GAME, "replay", late={"play_desync": True, "desync_frame": n + 500})
 check(bool(good) and "unreliable" not in good, "one that did so only after this game: this game is fine")
 half = len(GAME) // 2
-both, all_samples, _ = play(menus() + GAME[:half], "watch", then=GAME[half:], late={"play_desync": True, "desync_frame": half})
+both, all_samples, _ = play(menus() + GAME[:half], "watch", then=GAME[half:], late={"play_desync": True, "desync_frame": half},
+                            next={"start_reason": "resync", "last_desync": {"session": 1, "frame": half}})
 check(bool(both) and all_samples == samples and bool(both.get("unreliable")), "a resync: one recording with all of the game, marked unreliable")
+together, all_samples, _ = play(menus() + GAME[:half], "watch", then=GAME[half:],
+                                next={"start_reason": "resync", "last_desync": {"session": 1, "frame": half}})
+check(bool(together) and all_samples == samples and "no longer matched" in together.get("unreliable", ""),
+      f"the desync told of only with the resync: marked all the same ({together and together.get('unreliable')})")
+unheard, _, _ = play(menus() + GAME[:half], "watch", then=GAME[half:],
+                     next={"start_reason": "resync", "last_desync": {"session": 1, "frame": -1}})
+check(bool(unheard) and bool(unheard.get("unreliable")), "a resync after a desync at an unknown frame: marked")
+apart = play(menus() + GAME, "watch", recordings=2, then=menus() + OTHER,
+             next={"start_reason": "start", "last_desync": {"session": 1, "frame": len(GAME) - 60}})
+check(len(apart) == 2 and bool(apart[0][0].get("unreliable")) and "unreliable" not in apart[1][0],
+      "a desync told of with a restart: the first recording marked, not the second")
+early, _, _ = play(menus() + GAME, "watch", played_at="2026-12-19T23:30:00Z", late={"played_at": "2026-12-19T23:20:00Z"})
+check(bool(early) and early.get("played_at", "")[:18] == "2026-12-19T23:20:0", f"a start time that moves earlier: the latest counts ({early and early.get('played_at')})")
+state, _, _ = play(menus() + GAME[:half], "watch", then=GAME[half:], next={"start_reason": "state"})
+check(bool(state) and "save state" in state.get("unreliable", ""), "a state loaded from the same moment: one recording, marked")
+alone, all_samples, _ = play(menus() + GAME[:half], "watch", then=GAME[half:], played_at="2026-12-19T23:30:00Z",
+                             next={"start_reason": None, "mode": "local", "played_at": None})
+check(bool(alone) and all_samples == samples and "unreliable" not in alone and alone.get("played_at", "")[:10] == "2026-12-19" and alone["played_at"][11:16] == "23:30",
+      "netplay ends and its host plays on: one recording, nothing wrong with it, dated by the match")
 two = play(menus() + GAME, "watch", recordings=2, then=menus() + OTHER)
 check(len(two) == 2 and "unreliable" not in two[0][0] and two[0][0].get("match_id") == watched["match_id"]
       and two[1][0].get("match_id") == (other or {}).get("match_id"), "a player joins and the game restarts: two recordings, each with its own ID")
-loaded = play(menus() + GAME[:half], "watch", recordings=2, then=GAME[:half])
+loaded = play(menus() + GAME[:half], "watch", recordings=2, then=GAME[:half], next={"start_reason": "state"})
 check(len(loaded) == 2 and "match_id" not in loaded[1][0], "a state loaded from earlier in the game: two recordings, no ID for the second")
 none, _, _ = play(GAME, "play", seconds=5)
 check(none is None, "a netplay player's game is not recorded")
