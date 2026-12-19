@@ -678,6 +678,9 @@ def watch():
                     continue
                 rest(emu, 0.25)
                 continue
+            if hasattr(emu, "same_game") and not emu.same_game():     # another ROM was loaded meanwhile
+                emu = None
+                continue
             rec = Recording(emu, view, rom_path, fingerprint)
             if broadcaster:
                 broadcaster.rom_path = rom_path

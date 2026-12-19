@@ -84,7 +84,7 @@ class Emulator(Block, genesis.Emulator):
                 p = int(a[i])
                 if p + 0x10000 <= size and all(int(w[i + (0xE0 + j) * k]) == p for j in range(32)):
                     rom = int(w[i])
-                    if rom < size and self.raw(base + rom + 0x100, 4) == b"ESAG":
+                    if rom < size and self.raw(base + rom + 0x100, 4) == b"ESAG" and genesis.is_nhl94(self.raw, base + rom):
                         return base + p, base + rom
         return None
 

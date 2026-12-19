@@ -119,6 +119,18 @@ def fixed(data, pos):
 
 
 # ----------------------------------------------------------------------------------------- the running emulator
+def is_nhl94(raw, rom):
+    """Whether the cartridge at `rom` (raw(address, size): the emulator's memory, each pair of bytes swapped) is NHL '94:
+    its table of team addresses at $30E, 28 or more of them, all within a cartridge. Not its title or serial number, which
+    league ROMs change. (2026-12-19, of 626 Genesis ROMs: every NHL '94 one, edited ones with 28, 30 and 64 teams among
+    them, has the table; no other game has even its first entry, NHL '95 included.)"""
+    data = raw(rom + TEAM_TABLE, 4 * 28)
+    if not data:
+        return False
+    words = struct.unpack("<56H", data)
+    return all(0x200 <= (high << 16 | low) < 0x400000 and not low & 1 for high, low in zip(words[::2], words[1::2]))
+
+
 class Emulator(process.Attached):
     """NHL '94 (or any Genesis game) loaded in Genesis Plus GX: its work RAM and its cartridge, read-only.
 
@@ -140,6 +152,14 @@ class Emulator(process.Attached):
                     if self.raw(rom + 0x100, 4) == b"ESAG":
                         return p, rom
         return None
+
+    def title(self):
+        """What tells one cartridge from another: its header and team table."""
+        return self.raw(self.rom + 0x100, 0x300)
+
+    def same_game(self):
+        """Whether the cartridge is still the one that was attached to (another can be loaded into the same core)."""
+        return getattr(self, "attached_title", None) in (None, self.title())
 
     def byte(self, offset):
         data = self.read(offset ^ 1, 1)
@@ -185,8 +205,25 @@ class Emulator(process.Attached):
 
 
 def attach(name="retroarch.exe"):
-    """The running emulator with a Genesis game loaded, or None."""
-    return Emulator.attach(name)
+    """The running emulator with NHL '94 loaded, or None. Another game's emulator is kept aside and only its title read
+    from then on: finding it again every 2 s would mean searching the whole core each time."""
+    global other_game
+    if other_game:
+        if other_game.title() and other_game.same_game() and other_game.attached_by == name:
+            return None
+        other_game.close()
+        other_game = None
+    emu = Emulator.attach(name)
+    if not emu:
+        return None
+    emu.attached_title, emu.attached_by = emu.title(), name
+    if is_nhl94(emu.raw, emu.rom):
+        return emu
+    other_game = emu
+    return None
+
+
+other_game = None       # an emulator with a Genesis game that isn't NHL '94
 
 
 # ------------------------------------------------------------------------------------------- what the helper reads

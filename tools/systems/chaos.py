@@ -509,7 +509,7 @@ def look_for_game():
         game.big = head[0x17] >= 11
         emu = SnesEmulator(game)
     else:
-        if game.raw(game.rom + 0x100, 4) != b"ESAG":
+        if game.raw(game.rom + 0x100, 4) != b"ESAG" or not genesis.is_nhl94(game.raw, game.rom):
             refused = f, info["rom"], info["crc"]
             return None
         emu = game

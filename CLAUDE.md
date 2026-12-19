@@ -78,6 +78,9 @@ for the user's online league community (RetroArch 1.17, Genesis Plus GX and Snes
   (`season.unreliable`: in no season). A new session in the app ends a recording, unless the same game goes on (a resync). While Port Two is idle the helper keeps looking for RetroArch and goes over to it
   once a game is on there (`RetroArchBeside`). Test: `python tests/helper_port_two.py` (no Port Two, recording or ROM needed).
   A new module the tools import also goes in `TOOLS` in `play_bot/rec_worker.js` (`python tests/webrec_files.py` checks).
+- Is it NHL '94? `genesis.is_nhl94`: the table of 28 or more team addresses at ROM $30E, never the title or serial number
+  (league ROMs change them); `genesis.attach`, `browser.py` and `chaos.py` refuse any other Genesis game. Test: `python
+  tests/genesis_game_check.py roms FOLDER ...` (every ROM there) and `core NHL94_ROM OTHER_ROM` (the real core).
 - `NHL94 Helper.bat` / `dist\NHL94 Helper.exe`: `tools/nhl94_helper.py` waits for RetroArch, records each game (live
   play only), converts it, serves http://localhost:9494/helper.html (games list, viewer, season page). Live broadcast:
   `--broadcast <channel> --bucket <bucket>` with `tools/live_broadcast.py` (user's launcher not in git).

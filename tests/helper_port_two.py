@@ -87,6 +87,7 @@ else:
     rom = bytearray(0x100000)
     rom[0x100:0x104] = b"SEGA"
     struct.pack_into(">II", rom, 0x1A0, 0, len(rom) - 1)
+    struct.pack_into(">28I", rom, genesis.TEAM_TABLE, *range(0x1000, 0x1000 + 28 * 0x400, 0x400))   # what tells NHL '94 (is_nhl94)
     ROM = bytes(rom)
 
 
@@ -396,6 +397,10 @@ kept, all_samples, _ = play(menus() + GAME, "watch", pause=(len(GAME) // 2, retr
 check(bool(kept) and all_samples == samples and "source" in kept, "a game paused while it is recorded: RetroArch doesn't cut it short")
 retroarch.closed, retroarch = True, None
 time.sleep(1)
+nhl94, ROM = ROM, ROM[:genesis.TEAM_TABLE] + bytes(4 * 28) + ROM[genesis.TEAM_TABLE + 4 * 28:]
+none, _, _ = play(menus() + GAME, "watch", seconds=5, rom="another.bin", crc="11111111")
+check(none is None, "another Genesis game is not recorded")
+ROM = nhl94
 none, _, _ = play(GAME, "play", seconds=5)
 check(none is None, "a netplay player's game is not recorded")
 
