@@ -60,6 +60,7 @@ Stream.bat") keeps live stats on your computer for an OBS overlay.
 Port Two offers the game's memory to programs on the same computer, so the helper needs no reading of another
 program's memory there: turn on Options > Companion apps in it, and start the helper as usual (on a Mac, double-click
 `NHL94 Helper.command`, or `NHL94 Helper - Stream.command` for the OBS overlay; both need Python 3).
+Close RetroArch first: while a game is loaded there, the helper doesn't look for Port Two.
 
 - Playing alone: recorded as you play.
 - Watching netplay (Watch): recorded live, from the opening faceoff even if you join during the game. Have the helper
