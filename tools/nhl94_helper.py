@@ -480,8 +480,7 @@ class Recording:
         # The final horn: past the third period with the clock at 0 (and not tied, or later still). Checked whatever
         # the screen shows, in case the game takes the players off at the horn.
         if view.in_game:
-            over = view.clock == 0 and (view.period >= 4 or (view.period >= 3 and view.score[0] != view.score[1]))
-            if over:
+            if over(view):
                 self.view = view
                 self.final_since = self.final_since or now
                 if now - self.final_since >= FINAL_WAIT_S:
@@ -619,6 +618,11 @@ def convert(rec, why):
             broadcaster.end(ROOT / "matches" / f"{rec.name}.js", rec.live_name)  # the whole game, as converted
 
 
+def over(view):
+    """The game is over: past the third period with the clock at 0 (and not tied, or later still)."""
+    return view.clock == 0 and (view.period >= 4 or (view.period >= 3 and view.score[0] != view.score[1]))
+
+
 class RetroArchBeside:
     """RetroArch, looked for every RETROARCH_S while Port Two is open with nothing being recorded: at its menus, paused
     before a game or left at a final score, it must not keep a game in RetroArch from being recorded."""
@@ -664,7 +668,7 @@ def watch():
                     romnames.note_loaded(getattr(emu, 'pid', None), emu.system, rom_path)
                 View = systems.get(emu.system).View
             view = look(emu, View)
-            if not view.live:
+            if not view.live or over(view):                # over: a finished game, come back to from the other emulator
                 # the scouting screen and the first faceoff: the rolls are made before the scouting screen
                 panel = tonight_panel(emu, systems.get(emu.system), rom_path, view.teams, "pregame") if not view.in_menus else None
                 status.set("ready", "NHL '94 is running; waiting for a game to start", {"tonight": panel} if panel else None)

@@ -190,7 +190,9 @@ class App:
                 self.send(self.info)
                 for i, f in enumerate(self.then):
                     self.send(b"RAM1" + struct.pack("<III", m["id"], 2, i) + b"".join(f[a:a + n] for _, a, n in ranges))
-            if not self.stay:
+            if self.stay:                                     # whoever connects again finds it at the last frame
+                self.first, self.frames, self.pause = self.first + len(self.frames), self.frames[-1:] * 400, None
+            else:
                 self.send({**self.info, "ended": True})
         except OSError:
             pass                                              # closed
@@ -360,6 +362,7 @@ def beside(frames, what, recordings=0):
     retroarch = None
     time.sleep(2.5)
     check(chaos.last is not None, f"{what}: and with RetroArch closed, Port Two is found again")
+    check(len(done) == before + 1, f"{what}: and nothing is recorded twice")
     app.close()
     time.sleep(0.5)
 
