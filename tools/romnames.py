@@ -103,6 +103,18 @@ def note_loaded(pid, system, dump_path):
     return None
 
 
+def note_name(name, system, dump_path):
+    """The same for an emulator that says what it has loaded (systems/chaos.py): the ROM's file name."""
+    try:
+        if dump_path and Path(dump_path).exists() and Path(name).stem:
+            names = _load(NAMES, {})
+            for key in keys_of(Path(dump_path).read_bytes(), system):
+                names[key] = Path(name).stem
+            _save(NAMES, names)
+    except Exception as e:
+        print(f"(Could not name the ROM: {e})", file=sys.stderr)
+
+
 def names(wanted=()):
     """{key: name} for every ROM named so far, plus any of `wanted` found in the folders of the history's files."""
     out = _load(NAMES, {})

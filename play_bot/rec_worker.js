@@ -13,7 +13,7 @@
 "use strict";
 const TOOLS = ["export_match.py", "nhl94_helper.py", "share_game.py", "xg.py", "xg_snes.py", "deserve.py", "extract_sprites.py",
                "systems/__init__.py", "systems/common.py", "systems/genesis.py", "systems/snes.py", "systems/snes_layout.py",
-               "systems/genesis_settings.py", "systems/snes_settings.py"];
+               "systems/genesis_settings.py", "systems/snes_settings.py", "systems/chaos.py"];
 const HOME_FILES = ["viewer.html", "rink_benches.js", "rink_benches_snes.js"];
 // the rink pictures: the site has the pictures, not the rink_*.js files the helper's folder has (tools/embed_rink.py
 // makes those, and they are not in the repository: the first live try, 2026-12-14, "rink_gens.js: 404"), so they are

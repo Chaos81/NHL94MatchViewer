@@ -1,4 +1,5 @@
-"""NHL '94 Helper: records games played in RetroArch on its own, converts them, and lists them on a local page.
+"""NHL '94 Helper: records games played in RetroArch on its own, converts them, and lists them on a local page. Games
+in Port Two too (systems/chaos.py), which also works on macOS and Linux.
 
 Start it by hand (python tools/nhl94_helper.py, or the shortcut) and leave it running while you play. It
 - waits for RetroArch with NHL '94 loaded (Genesis Plus GX core);
@@ -16,9 +17,11 @@ See docs/PROJECT_NOTES.md, "Game states (for the helper)".
 """
 import datetime
 import gzip
+import hashlib
 import http.server
 import json
 import os
+import platform
 import shutil
 import struct
 import subprocess
@@ -47,6 +50,7 @@ INDEX_FILE = ROOT / "matches" / "games.json"
 # 2026-10-14_1540_CGY-BOS without it gives an identical match), so every 10 s rather than every second.
 SAMPLE_S, FULL_EVERY_S = 0.015, 10.0
 MIN_GAME_S = 45          # shorter recordings (a few seconds of play, then back to the menus) are not kept
+RETROARCH_S = 2.0        # while Port Two is open and idle, look for a game in RetroArch this often
 FINAL_WAIT_S = 3.0       # keep recording this long after the final horn
 LIVE_FLUSH_S = 2.0       # make the recording readable this often: for the live broadcast (tools/live_broadcast.py), and
                          # so a recording cut off by the helper closing mid-game loses only its last seconds
@@ -90,6 +94,14 @@ def save_index(games):
     INDEX_FILE.write_text(json.dumps(sorted(games, key=lambda g: g.get("date", ""), reverse=True), indent=1), encoding="utf-8")
 
 
+def capture_says(name, key):
+    """A field of a recording's capture.json, or None."""
+    try:
+        return json.loads((ROOT / "captures" / name / "capture.json").read_text(encoding="utf-8")).get(key)
+    except (OSError, ValueError):
+        return None
+
+
 def game_entry(name, date=None):
     """What the game list shows about a converted match, read from matches/<name>.js."""
     path = ROOT / "matches" / f"{name}.js"
@@ -106,6 +118,7 @@ def game_entry(name, date=None):
         "periods": max(m.get("period", [0])) + 1 if m.get("period") else 0,
         "seconds": round((m["t"][-1] - m["t"][0]) / 1000) if m.get("t") else 0,
         "gameFile": shared[-1].name if shared else None,
+        **({"unreliable": why} if (why := capture_says(name, "unreliable")) else {}),
     }
 
 
@@ -300,12 +313,47 @@ def tonight_new_game():
 
 
 # --------------------------------------------------------------------------------------------------------- recording
+def look(emu, View):
+    """What the game is doing now. Some emulators (systems/chaos.py) hand over every frame in turn, waiting for each:
+    this is the next one, and rest() has nothing to wait for."""
+    if not hasattr(emu, "advance"):
+        return View(emu)
+    emu.advance()
+    view = View(emu)
+    if view.in_menus:
+        emu.unbroken = True
+    return view
+
+
+def rest(emu, seconds):
+    if not hasattr(emu, "advance"):
+        time.sleep(max(0.0, seconds))
+
+
+def seconds_now(emu):
+    """The recording's clock: the emulated time where the emulator gives it, else the computer's."""
+    return emu.game_time() if hasattr(emu, "game_time") else time.perf_counter()
+
+
+RESYNC_S = 10            # game seconds the clock may move in a netplay resync, for it to be the same game
+MATCH_ID_S = 60          # game seconds of the first period that a match ID is made from
+
+
+def local_date(utc):
+    """"2026-12-19T19:04:13Z" as the games list has dates: this computer's time, to the minute."""
+    at = datetime.datetime.strptime(utc, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    return at.astimezone().replace(tzinfo=None).isoformat(timespec="minutes")
+
+
 class Recording:
     def __init__(self, emu, view, rom_path, fingerprint):
         self.emu, self.rom_path, self.system = emu, rom_path, systems.get(emu.system)
         when = datetime.datetime.now()
         abbr = team_abbreviations(self.system, rom_path, *view.teams) if rom_path else [f"T{t}" for t in view.teams]
         self.teams = self.named = abbr
+        # Two games of the same teams begun in one minute (a spectator catching up after a restart): the next free one
+        while (ROOT / "captures" / f"{when:%Y-%m-%d_%H%M}_{abbr[0]}-{abbr[1]}".replace(" ", "") / "fast.bin.gz").exists():
+            when += datetime.timedelta(minutes=1)
         self.name = f"{when:%Y-%m-%d_%H%M}_{abbr[0]}-{abbr[1]}".replace(" ", "")
         self.date = when.isoformat(timespec="minutes")
         self.folder = ROOT / "captures" / self.name
@@ -313,16 +361,41 @@ class Recording:
         layout = {"blocks": [list(b) for b in self.system.BLOCKS], "recorded_by": "nhl94_helper", "system": self.system.NAME}
         if fingerprint:
             layout["rom_crc32"] = fingerprint
+        self.began = self.unreliable = None
+        if hasattr(emu, "session"):
+            layout["source"], self.began = emu.source, (emu.session, emu.frame[2], emu.played_at(emu.session, emu.frame[2]))
+        self.layout, self.seen = layout, emu.frame[1:3] if self.began else None    # the last session and frame
         (self.folder / "capture.json").write_text(json.dumps(layout))
         (self.folder / UNFINISHED).write_text("recorded by the helper, not converted yet")
         self.fast = gzip.open(self.folder / "fast.bin.gz", "wb", compresslevel=3)
         self.full = gzip.open(self.folder / "full.bin.gz", "wb", compresslevel=3)
-        self.live_ms, self.last_wall, self.last_full = 0.0, time.perf_counter(), -1e9
-        self.last_flush = time.perf_counter()
+        self.live_ms, self.last_wall, self.last_full = 0.0, seconds_now(emu), -1e9
+        self.last_flush = seconds_now(emu)
         self.record_size = 8 + sum(b[1] for b in self.system.BLOCKS)
         self.previous, self.samples = None, 0
         self.view, self.final_since, self.menu_since, self.joined_mid_game = view, None, None, not (view.period == 0 and view.clock >= 290)
         self.top_clock = view.clock  # the period length, as far as seen: a new game starts with its clock near it
+        # The match ID in the making: only where every frame is seen, in a game recorded from its start (which such an
+        # emulator knows; the clock's 290 above is for 5-minute periods)
+        self.match_hash = None
+        if hasattr(emu, "unbroken"):
+            self.joined_mid_game = not (view.period == 0 and emu.unbroken)
+            if not self.joined_mid_game:
+                self.match_hash = hashlib.sha1(json.dumps([self.system.NAME, fingerprint]).encode())
+
+    def match_id(self, view, old, data):
+        """The same match gets the same "match_id" in capture.json however often it is recorded: live as a spectator,
+        and from its replay on any computer. It is made from the recorded memory at each tick of the clock through the
+        first minute, which is the same to the byte each time, as the emulated frames are; two matches would need the
+        same buttons on the same frames for all of it. RetroArch, sampled by the computer's clock, can't have one."""
+        if not self.emu.unbroken or view.period != 0:
+            self.match_hash = None
+            return
+        if view.clock != old.clock:
+            self.match_hash.update(data)
+            if view.clock <= self.top_clock - MATCH_ID_S:
+                self.layout["match_id"], self.match_hash = self.match_hash.hexdigest()[:20], None
+                (self.folder / "capture.json").write_text(json.dumps(self.layout))
 
     def shootout_attempt(self, view):
         """The shootout's attempts, one per turn (view.shootout_turn: round, team, shooter, goalie), opened when a turn
@@ -359,9 +432,25 @@ class Recording:
 
     def step(self, view):
         """One sample. Returns why it ended ('final', 'menus', 'new game') or None to carry on."""
-        now = time.perf_counter()
+        now = seconds_now(self.emu)
         elapsed, self.last_wall = (now - self.last_wall) * 1000, now
         old = self.view
+        # The game started over, or carries on from a save state (Port Two's netplay; systems/chaos.py). After a resync
+        # it is the same game a moment later: one recording, marked, as the sides' games had come apart. Anything else
+        # (a player joined and everyone restarted, another state) is another game.
+        if self.began and self.emu.session != self.seen[0]:
+            if not (view.teams == old.teams and view.period == old.period and view.score == old.score
+                    and abs(view.clock - old.clock) <= RESYNC_S) or self.emu.start_reason == "start":
+                return "started over"
+            self.check_desync()
+            if self.emu.start_reason == "resync":
+                self.unreliable = self.unreliable or "netplay was resynced during the game"
+            elif not (self.layout["source"]["mode"] == "watch" and self.emu.source["mode"] == "local"):
+                self.unreliable = self.unreliable or "the game went on from a save state"
+            # else netplay ended, and its host plays the same game on alone
+        if self.began:
+            self.seen = self.emu.frame[1:3]
+            self.check_desync()
         # A shootout after a tied game (SNES, NOSE4Web's season shootout): the game is cleared while it plays and comes
         # back with the winners' goal. Nothing recorded, no new game; the final result is kept for the converter.
         if getattr(view, "shootout", False):
@@ -391,8 +480,7 @@ class Recording:
         # The final horn: past the third period with the clock at 0 (and not tied, or later still). Checked whatever
         # the screen shows, in case the game takes the players off at the horn.
         if view.in_game:
-            over = view.clock == 0 and (view.period >= 4 or (view.period >= 3 and view.score[0] != view.score[1]))
-            if over:
+            if over(view):
                 self.view = view
                 self.final_since = self.final_since or now
                 if now - self.final_since >= FINAL_WAIT_S:
@@ -410,6 +498,8 @@ class Recording:
             self.teams = team_abbreviations(self.system, self.rom_path, *view.teams) if self.rom_path else [f"T{t}" for t in view.teams]
         self.view = view
         data = b"".join(view.blocks)
+        if self.match_hash:
+            self.match_id(view, old, data)
         if data != self.previous:
             self.fast.write(struct.pack("<q", round(self.live_ms)) + data)
             self.previous, self.samples = data, self.samples + 1
@@ -424,9 +514,31 @@ class Recording:
             self.last_full = now
         return None
 
+    def check_desync(self):
+        if not self.unreliable and self.emu.desynced(*self.seen):
+            self.unreliable = ("the replay stopped matching its recording" if self.layout["source"]["mode"] == "replay"
+                               else "the netplay sides' games no longer matched")
+
+    def finish_layout(self):
+        """What is only known at the end, into capture.json: when the game was played (a spectator's app works it out
+        as the inputs arrive), and whether the recording can be trusted."""
+        session, frame, now = self.began
+        mode = self.layout["source"]["mode"]
+        played = now if mode == "local" else self.emu.played_at(session, frame)
+        if played:
+            self.layout["played_at"] = played.strftime("%Y-%m-%dT%H:%M:%SZ")
+            if mode == "replay":                            # listed by the day of the game, not of watching its replay
+                self.date = local_date(self.layout["played_at"])
+        self.check_desync()
+        if self.unreliable:
+            self.layout["unreliable"] = self.unreliable
+        (self.folder / "capture.json").write_text(json.dumps(self.layout))
+
     def close(self):
         self.fast.close()
         self.full.close()
+        if self.began:
+            self.finish_layout()
         # Named after the teams that played: the recording may have begun on a screen still showing others.
         if self.teams != self.named:
             name = f"{self.name[:15]}_{self.teams[0]}-{self.teams[1]}".replace(" ", "")
@@ -496,7 +608,8 @@ def convert(rec, why):
             save_index(games)
         update_season()
         s = rec.view.score
-        status.set("idle", f"Saved {rec.name}: {rec.teams[0]} {s[0]}-{s[1]} {rec.teams[1]}")
+        status.set("idle", f"Saved {rec.name}: {rec.teams[0]} {s[0]}-{s[1]} {rec.teams[1]}"
+                   + (f" (left out of the season: {rec.unreliable})" if rec.unreliable else ""))
     except Exception as e:
         status.set("idle", f"Could not convert {rec.name}: {e}")
         traceback.print_exc()
@@ -505,27 +618,65 @@ def convert(rec, why):
             broadcaster.end(ROOT / "matches" / f"{rec.name}.js", rec.live_name)  # the whole game, as converted
 
 
+def over(view):
+    """The game is over: past the third period with the clock at 0 (and not tied, or later still)."""
+    return view.clock == 0 and (view.period >= 4 or (view.period >= 3 and view.score[0] != view.score[1]))
+
+
+class RetroArchBeside:
+    """RetroArch, looked for every RETROARCH_S while Port Two is open with nothing being recorded: at its menus, paused
+    before a game or left at a final score, it must not keep a game in RetroArch from being recorded."""
+
+    def __init__(self):
+        self.emu, self.next = None, 0.0
+
+    def game(self, emu):
+        """RetroArch, once a game is on in it, if `emu` is Port Two (then let go of); else None. Not before: while
+        neither has a game on, the next one may be Port Two's. Once found it is read often, so as not to miss the
+        opening faceoff."""
+        if getattr(emu, "program", None) != systems.chaos.Game.program or time.perf_counter() < self.next:
+            return None
+        try:
+            self.emu = self.emu or systems.attach_retroarch()
+            live = self.emu and look(self.emu, systems.get(self.emu.system).View).live
+        except ConnectionError:                             # closed since
+            self.emu = live = None
+        self.next = time.perf_counter() + (SAMPLE_S if self.emu else RETROARCH_S)
+        if not live:
+            return None
+        systems.chaos.leave()
+        found, self.emu = self.emu, None
+        return found
+
+
 def watch():
     """The main loop: wait for the emulator and a game, record it, hand it over, and again."""
-    emu = None
+    emu, beside, found = None, RetroArchBeside(), None
     while True:
         try:
             if emu is None:
-                emu = systems.attach()
+                emu, found = found or systems.attach(), None
                 if emu is None:
-                    status.set("waiting", "Waiting for RetroArch with NHL '94 loaded")
+                    status.set("waiting", systems.chaos.waiting() or "Waiting for RetroArch or Port Two with NHL '94 loaded")
                     time.sleep(2)
                     continue
                 rom_path, fingerprint = emu.dump_rom()
                 import romnames
-                romnames.note_loaded(getattr(emu, 'pid', None), emu.system, rom_path)  # the ROM's file name, for the season page
+                if getattr(emu, 'name', None):                         # the ROM's file name, for the season page
+                    romnames.note_name(emu.name, emu.system, rom_path)
+                else:
+                    romnames.note_loaded(getattr(emu, 'pid', None), emu.system, rom_path)
                 View = systems.get(emu.system).View
-            view = View(emu)
-            if not view.live:
+            view = look(emu, View)
+            if not view.live or over(view):                # over: a finished game, come back to from the other emulator
                 # the scouting screen and the first faceoff: the rolls are made before the scouting screen
                 panel = tonight_panel(emu, systems.get(emu.system), rom_path, view.teams, "pregame") if not view.in_menus else None
                 status.set("ready", "NHL '94 is running; waiting for a game to start", {"tonight": panel} if panel else None)
-                time.sleep(0.25)
+                found = beside.game(emu)
+                if found:
+                    emu = None
+                    continue
+                rest(emu, 0.25)
                 continue
             rec = Recording(emu, view, rom_path, fingerprint)
             if broadcaster:
@@ -534,32 +685,34 @@ def watch():
             rec.live_name = rec.name
             status.set("recording", f"Recording {rec.teams[0]} vs {rec.teams[1]}" + (" (joined during the game)" if rec.joined_mid_game else ""),
                        {"name": rec.name, "teams": rec.teams})
-            why = None
+            why, playing, lost = None, emu, getattr(emu, "lost", 0)
             try:
                 next_sample = time.perf_counter()
                 while why is None:
-                    view = View(emu)
+                    view = look(emu, View)
                     why = rec.step(view)
                     status.set("recording", f"Recording {rec.teams[0]} vs {rec.teams[1]}", {
                         "name": rec.name, "teams": rec.teams, "score": list(rec.view.score), "clock": rec.view.describe(),
                         "seconds": round(rec.live_ms / 1000), "paused": not view.in_game,
                         "tonight": tonight_panel(emu, rec.system, rom_path, view.teams, "play" if view.in_game else "paused")}, say=False)
                     next_sample += SAMPLE_S
-                    time.sleep(max(0.0, next_sample - time.perf_counter()))
+                    rest(emu, next_sample - time.perf_counter())
             except ConnectionError:
-                why = "RetroArch closed"
+                why = f"{getattr(playing, 'program', 'RetroArch')} closed the game"
                 emu = None
             finally:
                 if broadcaster and broadcaster.game == rec.live_name:
                     broadcaster.stop.set()  # before close(), which may rename the recording's folder
                 rec.close()
+            if getattr(playing, "lost", 0) > lost:
+                status.note(f"{playing.lost - lost} frames of {rec.name} were missed (the computer was busy)")
             threading.Thread(target=convert, args=(rec, why), daemon=True).start()
             tonight_new_game()
             if why == "final":
                 # Wait for this game to be left behind (the menus, or a new game) before looking for the next one.
                 while emu is not None:
                     try:
-                        v = View(emu)
+                        v = look(emu, View)
                     except ConnectionError:
                         emu = None
                         break
@@ -568,7 +721,11 @@ def watch():
                     # a rematch straight from the final screen never passes the menus: the next game's rolls are
                     # read here, before its first faceoff (they had shown only after it, 2026-11-17)
                     tonight_panel(emu, rec.system, rom_path, v.teams, "pregame")
-                    time.sleep(0.5)
+                    found = beside.game(emu)
+                    if found:
+                        emu = None
+                        break
+                    rest(emu, 0.5)
         except ConnectionError:
             emu = None
         except Exception:
@@ -762,6 +919,8 @@ def convert_folder(folder):
         old = next((g for g in load_index() if g["name"] == folder.name), None)  # keep when it was played
         games = [g for g in load_index() if g["name"] != folder.name]
         date = old and old.get("date")
+        if not date and (capture_says(folder.name, "source") or {}).get("mode") == "replay" and capture_says(folder.name, "played_at"):
+            date = local_date(capture_says(folder.name, "played_at"))
         if not date:  # when it was played, from the name the helper gave it (2026-10-21_1137_...)
             try:
                 date = datetime.datetime.strptime(folder.name[:15], "%Y-%m-%d_%H%M").isoformat(timespec="minutes")
@@ -815,7 +974,7 @@ def keep_log():
         log = open(path, "a", encoding="utf-8")
     except OSError:
         return
-    log.write(f"\n==== {datetime.datetime.now():%Y-%m-%d %H:%M:%S}, Windows {sys.getwindowsversion().build}, Python {sys.version.split()[0]}"
+    log.write(f"\n==== {datetime.datetime.now():%Y-%m-%d %H:%M:%S}, {platform.system()} {platform.version()}, Python {sys.version.split()[0]}"
               f"{' (packaged)' if getattr(sys, 'frozen', False) else ''}\n")
     sys.stdout, sys.stderr = Tee(sys.stdout, log), Tee(sys.stderr, log)
 

@@ -98,6 +98,8 @@ def find_module(pid, prefix):
 
 def linux_find_process(name):
     want = name[:-4] if name.endswith(".exe") else name
+    if not os.path.isdir("/proc"):      # macOS: no reading another program's memory (systems/chaos.py works there)
+        return None
     for d in os.listdir("/proc"):
         if not d.isdigit():
             continue

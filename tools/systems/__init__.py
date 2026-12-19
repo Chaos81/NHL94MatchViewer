@@ -5,7 +5,7 @@ and the helper ask the module; the analysis and the viewer only see the match fi
 """
 import json
 
-from . import genesis, snes
+from . import chaos, genesis, snes
 
 SYSTEMS = {genesis.NAME: genesis, snes.NAME: snes}
 
@@ -25,10 +25,16 @@ def of_match(m):
     return get(m.get("system"))
 
 
-def attach():
-    """Whichever system's emulator is running with a game loaded, or None."""
+def attach_retroarch():
+    """RetroArch with a game of either system loaded, or None."""
     for system in SYSTEMS.values():
         emu = system.attach()
         if emu:
             return emu
     return None
+
+
+def attach(wait=0.25):
+    """Whichever system's emulator is running with a game loaded, or None: RetroArch, then Port Two (chaos.py; wait:
+    the longest to spend on it, in seconds)."""
+    return attach_retroarch() or chaos.attach(wait)

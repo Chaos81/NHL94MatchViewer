@@ -1,15 +1,17 @@
 # NHL '94 Match Viewer
 
 Records NHL '94 games played in RetroArch and replays them from above in the browser: the Sega Genesis version
-(Genesis Plus GX core) and the Super Nintendo version (Snes9x core).
+(Genesis Plus GX core) and the Super Nintendo version (Snes9x core). It also records games played in
+[Port Two](#port-two), on Windows, macOS and Linux.
 
 The replay has the game's sprites, a rotatable and zoomable rink, a follow camera, team and player stats, shot, heat,
 turnover and pass maps, a goalie report, clips (video or GIF) and single-file game pages to share. A season page
 totals any set of games: standings, skater and goalie stats, team stats and head-to-head records.
 
 Written in Python and JavaScript. The viewer runs in any browser, and shared game files are single HTML pages that
-open on any system, phones included. The converter is plain Python with no extra libraries. Only the live recorder
-is Windows-only, because it reads the game's memory out of RetroArch with a Windows call (read only).
+open on any system, phones included. The converter is plain Python with no extra libraries. Only
+recording from RetroArch is Windows-only, because it reads the game's memory out of RetroArch with a Windows call (read
+only).
 
 ## Try it
 
@@ -52,6 +54,29 @@ Stream.bat") keeps live stats on your computer for an OBS overlay.
 - **Games already played, from video**: `python tools/make_replay.py VIDEO` matches a RetroArch recording of the
   session to the helper's recordings (Genesis or SNES) and makes a pack whose overlay follows the video in OBS, with
   the stats and events as they happened; [the replay guide](docs/REPLAY_GUIDE.md) is the streamer's side.
+
+## Port Two
+
+Port Two offers the game's memory to programs on the same computer, so the helper needs no reading of another
+program's memory there: turn on Options > Companion apps in it, and start the helper as usual (on a Mac, double-click
+`NHL94 Helper.command`, or `NHL94 Helper - Stream.command` for the OBS overlay; both need Python 3).
+Close RetroArch first: while a game is loaded there, the helper doesn't look for Port Two.
+
+- Playing alone: recorded as you play.
+- Watching netplay (Watch): recorded live, from the opening faceoff even if you join during the game. Have the helper
+  and Port Two both open before you choose Watch.
+- Playing netplay: not while you play, since a player's game runs ahead on guessed inputs. Record a replay of the game
+  (F7) and play it in the app afterwards, with the helper running.
+
+These recordings say where they come from in their `capture.json`: `source` has the emulator, its version and the mode
+(`local`, `watch` or `replay`), and `played_at` when the game was played, in UTC (missing for replays made before
+December 2026, which are dated when they were watched). `unreliable` says why a recording can't be trusted: its replay
+stopped matching, or netplay had to be resynced during the game. It can be watched, but counts in no season. One that
+has every frame from the opening faceoff through the first game minute also gets a `match_id`, the same for every
+recording of that match, live or from its replay.
+
+How it works: [`tools/systems/chaos.py`](tools/systems/chaos.py). `python tools/systems/chaos.py` checks that a game is
+found.
 
 ## Licence
 

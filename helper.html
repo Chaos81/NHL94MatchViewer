@@ -107,7 +107,7 @@
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const STATES = { waiting: 'Waiting for RetroArch', ready: 'Ready', recording: 'Recording', converting: 'Saving the game', idle: 'Ready', starting: 'Starting' };
+const STATES = { waiting: 'Waiting for a game', ready: 'Ready', recording: 'Recording', converting: 'Saving the game', idle: 'Ready', starting: 'Starting' };
 let shownGames = '';
 const picked = new Set();  // the games ticked for the ZIP, kept across the list's redraws
 let listed = [];           // the games in the main list, for "tick all"
@@ -154,7 +154,7 @@ function renderGames(games) {
   showPicked();
   if (!games.length && !short.length) {
     const tr = body.insertRow(), td = tr.insertCell();
-    td.colSpan = 4; td.className = 'empty'; td.textContent = 'No games yet. Start a game in RetroArch and it will be recorded.';
+    td.colSpan = 4; td.className = 'empty'; td.textContent = 'No games yet. Start a game in RetroArch or Port Two and it will be recorded.';
     return;
   }
   fillRows(body, games);
@@ -175,6 +175,7 @@ function fillRows(body, games) {
     score.textContent = g.score[0] + ' – ' + g.score[1] + (g.shootout ? ' SO' : '');
     info.textContent = (g.abbr ? g.abbr.join(' vs ') + ' · ' : '') + length(g.seconds) + ' recorded' + (romInfo[g.name] && romInfo[g.name].rom ? ' · ' + romInfo[g.name].rom : '');
     info.title = g.name;
+    if (g.unreliable) info.textContent += ' · not in the season: ' + g.unreliable;
     if (romInfo[g.name]) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = romInfo[g.name].system; info.prepend(badge); }
     game.append(home, score, away, info);
     const actions = tr.insertCell(); actions.className = 'actions';
