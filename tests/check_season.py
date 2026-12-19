@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from share_game import load_js_object  # noqa: E402
-from season import apply_fill, unreliable  # noqa: E402
+from season import apply_fill, same_match, unreliable  # noqa: E402
 
 FOLDERS = [ROOT, Path.home() / "Documents" / "NHL94 Viewer"]
 SKIP = ("_live", "snes_NHL94_Classic_state", "snes_SDL", "explore1_menus")  # tests, as tests/check_matches.py skips them
@@ -36,7 +36,13 @@ def check_folder(folder, v):
     problems, n = [], 0
     if not season_js.exists():
         return [f"{folder}: no season.js"], 0
-    in_season = {g["name"]: g for g in json.loads(load_js_object(season_js))["games"]}
+    data = json.loads(load_js_object(season_js))
+    in_season, same = {g["name"]: g for g in data["games"]}, data.get("sameMatch", {})
+    for a, b in same.items():                           # one match recorded twice: one of them counts
+        if a in in_season or b not in in_season:
+            problems.append(f"{a}: the same match as {b}, which alone should be in season.js")
+    for a, b in same_match(data["games"], folder / "captures").items():
+        problems.append(f"{a}: in season.js, and so is {b}, the same match")
     for path in sorted(matches.glob("*.js")):
         if path.name == "season.js" or path.name.startswith("_") or path.stem.startswith(SKIP):
             continue
@@ -60,7 +66,8 @@ def check_folder(folder, v):
         if sp.stat().st_mtime < path.stat().st_mtime:
             bad("summary older than the match file")
         if name not in in_season:
-            bad("not in season.js")
+            if name not in same:
+                bad("not in season.js")
         elif in_season[name].get("teams") != apply_fill(s, matches).get("teams"):     # a game's filled-in periods: season.py
             bad("season.js has a different summary")
         if s["abbr"][0] == s["abbr"][1]:

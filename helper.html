@@ -176,6 +176,7 @@ function fillRows(body, games) {
     info.textContent = (g.abbr ? g.abbr.join(' vs ') + ' · ' : '') + length(g.seconds) + ' recorded' + (romInfo[g.name] && romInfo[g.name].rom ? ' · ' + romInfo[g.name].rom : '');
     info.title = g.name;
     if (g.unreliable) info.textContent += ' · not in the season: ' + g.unreliable;
+    if (g.sameMatch) info.textContent += ' · the same match as ' + g.sameMatch + ', which counts in the season';
     if (romInfo[g.name]) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = romInfo[g.name].system; info.prepend(badge); }
     game.append(home, score, away, info);
     const actions = tr.insertCell(); actions.className = 'actions';

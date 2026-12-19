@@ -139,12 +139,23 @@ def refresh_index():
 
 
 def update_season():
-    """Rewrite matches/season.js (every game's summary, for season.html opened from the folder) after a change."""
+    """Rewrite matches/season.js (every game's summary, for season.html opened from the folder) after a change, and mark
+    in the game list ("sameMatch") the recordings left out because another one of the same match counts; returns those."""
     try:
         import season
-        season.write_season_file()
+        same = season.write_season_file()["sameMatch"]
+        with index_lock:
+            games = load_index()
+            if any(g.get("sameMatch") != same.get(g["name"]) for g in games):
+                for g in games:
+                    g.pop("sameMatch", None)
+                    if g["name"] in same:
+                        g["sameMatch"] = same[g["name"]]
+                save_index(games)
+        return same
     except Exception:
         traceback.print_exc()
+        return {}
 
 
 # --------------------------------------------------------------------------------------------------------- the state
@@ -606,10 +617,11 @@ def convert(rec, why):
             games = [g for g in load_index() if g["name"] != rec.name]
             games.append(game_entry(rec.name, rec.date))
             save_index(games)
-        update_season()
+        same = update_season()
         s = rec.view.score
         status.set("idle", f"Saved {rec.name}: {rec.teams[0]} {s[0]}-{s[1]} {rec.teams[1]}"
-                   + (f" (left out of the season: {rec.unreliable})" if rec.unreliable else ""))
+                   + (f" (left out of the season: {rec.unreliable})" if rec.unreliable else "")
+                   + (f" (the same match as {same[rec.name]}, which counts in the season)" if rec.name in same else ""))
     except Exception as e:
         status.set("idle", f"Could not convert {rec.name}: {e}")
         traceback.print_exc()
