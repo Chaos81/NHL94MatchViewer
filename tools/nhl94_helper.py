@@ -50,7 +50,7 @@ INDEX_FILE = ROOT / "matches" / "games.json"
 # 2026-10-14_1540_CGY-BOS without it gives an identical match), so every 10 s rather than every second.
 SAMPLE_S, FULL_EVERY_S = 0.015, 10.0
 MIN_GAME_S = 45          # shorter recordings (a few seconds of play, then back to the menus) are not kept
-RETROARCH_S = 2.0        # while Port Two is open and idle, look for a game in RetroArch this often
+BESIDE_S = 2.0           # while RetroArch or Port Two is open and idle, look for a game in the other this often
 FINAL_WAIT_S = 3.0       # keep recording this long after the final horn
 LIVE_FLUSH_S = 2.0       # make the recording readable this often: for the live broadcast (tools/live_broadcast.py), and
                          # so a recording cut off by the helper closing mid-game loses only its last seconds
@@ -623,39 +623,61 @@ def over(view):
     return view.clock == 0 and (view.period >= 4 or (view.period >= 3 and view.score[0] != view.score[1]))
 
 
-class RetroArchBeside:
-    """RetroArch, looked for every RETROARCH_S while Port Two is open with nothing being recorded: at its menus, paused
-    before a game or left at a final score, it must not keep a game in RetroArch from being recorded."""
+class Beside:
+    """The other emulator, looked for every BESIDE_S while nothing is being recorded: RetroArch while Port Two is
+    attached, Port Two while RetroArch is. One left at its menus, before a game or at a final score must not keep a
+    game in the other from being recorded."""
 
     def __init__(self):
-        self.emu, self.next = None, 0.0
+        self.clear()
+
+    def clear(self):
+        self.emu, self.seen, self.next = None, None, 0.0
 
     def game(self, emu):
-        """RetroArch, once a game is on in it, if `emu` is Port Two (then let go of); else None. Not before: while
-        neither has a game on, the next one may be Port Two's. Once found it is read often, so as not to miss the
-        opening faceoff."""
-        if getattr(emu, "program", None) != systems.chaos.Game.program or time.perf_counter() < self.next:
+        """(the other emulator, its view) once a game is on there, else None. Not before: while neither has a game on,
+        the next one may be in the one attached. Once found it is read often, so as not to miss the opening faceoff."""
+        if time.perf_counter() < self.next:
             return None
+        port_two, on = getattr(emu, "program", None) == systems.chaos.Game.program, None
         try:
-            self.emu = self.emu or systems.attach_retroarch()
-            live = self.emu and look(self.emu, systems.get(self.emu.system).View).live
+            self.emu = self.emu or (systems.attach_retroarch() if port_two else systems.chaos.attach(0))
+            if self.emu and port_two:
+                on = self.on(look(self.emu, systems.get(self.emu.system).View))
+            while self.emu and not port_two and not on and systems.chaos.pending(self.emu):    # every frame that came
+                on = self.on(look(self.emu, systems.get(self.emu.system).View))
+            if on and hasattr(self.emu, "same_game") and not self.emu.same_game():
+                raise ConnectionError("another ROM was loaded meanwhile")
         except ConnectionError:                             # closed since
-            self.emu = live = None
-        self.next = time.perf_counter() + (SAMPLE_S if self.emu else RETROARCH_S)
-        if not live:
+            self.emu = self.seen = on = None
+        self.next = time.perf_counter() + (SAMPLE_S if self.emu else BESIDE_S)
+        if not on:
             return None
-        systems.chaos.leave()
-        found, self.emu = self.emu, None
+        found = self.emu, on
+        self.clear()
+        if port_two:
+            systems.chaos.leave()
         return found
+
+    def on(self, view):
+        """The view if a game is on in it: not over, and not standing still (the emulator paused, in a game left)."""
+        before, self.seen = self.seen, view.blocks
+        return view if view.live and not over(view) and before and before != view.blocks else None
+
+    def recording(self, emu):
+        """A game is recorded in `emu`: the other one is let go of."""
+        self.clear()
+        if getattr(emu, "program", None) != systems.chaos.Game.program:
+            systems.chaos.leave()
 
 
 def watch():
     """The main loop: wait for the emulator and a game, record it, hand it over, and again."""
-    emu, beside, found = None, RetroArchBeside(), None
+    emu, beside, found = None, Beside(), None
     while True:
         try:
             if emu is None:
-                emu, found = found or systems.attach(), None
+                (emu, view), found = found or (systems.attach(), None), None
                 if emu is None:
                     status.set("waiting", systems.chaos.waiting() or "Waiting for RetroArch or Port Two with NHL '94 loaded")
                     time.sleep(2)
@@ -667,7 +689,7 @@ def watch():
                 else:
                     romnames.note_loaded(getattr(emu, 'pid', None), emu.system, rom_path)
                 View = systems.get(emu.system).View
-            view = look(emu, View)
+            view = view or look(emu, View)                  # the view a game was found on in the other emulator
             if not view.live or over(view):                # over: a finished game, come back to from the other emulator
                 # the scouting screen and the first faceoff: the rolls are made before the scouting screen
                 panel = tonight_panel(emu, systems.get(emu.system), rom_path, view.teams, "pregame") if not view.in_menus else None
@@ -677,10 +699,12 @@ def watch():
                     emu = None
                     continue
                 rest(emu, 0.25)
+                view = None
                 continue
             if hasattr(emu, "same_game") and not emu.same_game():     # another ROM was loaded meanwhile
                 emu = None
                 continue
+            beside.recording(emu)
             rec = Recording(emu, view, rom_path, fingerprint)
             if broadcaster:
                 broadcaster.rom_path = rom_path
@@ -729,6 +753,7 @@ def watch():
                         emu = None
                         break
                     rest(emu, 0.5)
+            view = None
         except ConnectionError:
             emu = None
         except Exception:

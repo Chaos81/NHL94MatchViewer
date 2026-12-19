@@ -1,6 +1,6 @@
 """Test of the helper with Port Two (tools/systems/chaos.py) that needs no Port Two, recording or ROM: a stand-in for
 the app serves a made-up Genesis game over the same WebSocket messages, as a spectator's app, a replay and so on, and
-what the helper records is compared with what was sent. About a minute; nothing is converted. Exit code 1 if a check
+what the helper records is compared with what was sent. About two minutes; nothing is converted. Exit code 1 if a check
 fails.
 
 python tests/helper_port_two.py
@@ -209,17 +209,21 @@ class App:
 
 
 class RetroArch:
-    """What the helper asks of RetroArch: the memory as it is now. At the menus first, then GAME as time passes."""
+    """What the helper asks of RetroArch: the memory as it is now. At the menus first, then the game (GAME) as time passes."""
     system = genesis.NAME
 
-    def __init__(self, menus_s):
+    def __init__(self, menus_s, game=None):
+        self.game, self.other = game or GAME, False            # other: another ROM was loaded into it
         self.start, self.closed = time.perf_counter() + menus_s, False
 
     def read(self, offset, size):
         if self.closed:
             return None
         i = int((time.perf_counter() - self.start) * 24)
-        return (menus(1)[0] if i < 0 else GAME[min(i, len(GAME) - 1)])[offset:offset + size]
+        return (menus(1)[0] if i < 0 else self.game[min(i, len(self.game) - 1)])[offset:offset + size]
+
+    def same_game(self):
+        return not self.other
 
     def dump_rom(self):
         return None, ["00000000", "00000000"]
@@ -392,6 +396,67 @@ def retroarch_starts():
     retroarch = RetroArch(0)
     time.sleep(5)
 
+
+def other_way(what, recordings, at_menus_s, game=None):
+    """With RetroArch left open and idle (`recordings` made by then), a game in Port Two: it is recorded in full, and
+    nothing more afterwards."""
+    global retroarch
+    done.clear()
+    retroarch = RetroArch(at_menus_s, game)
+    end = time.time() + 30
+    while len(done) < recordings and time.time() < end:
+        time.sleep(0.05)
+    time.sleep(3)
+    check(len(done) == recordings, f"{what}: idle")
+    app = App(menus() + GAME, "watch")
+    while len(done) <= recordings and time.time() < end:
+        time.sleep(0.05)
+    got = done[recordings] if len(done) > recordings else ({}, [])
+    check("source" in got[0] and got[1] == samples and got[0].get("match_id") == watched["match_id"],
+          f"{what}: a game in Port Two is recorded, every frame of it, with its match ID")
+    time.sleep(5)
+    check(len(done) == recordings + 1, f"{what}: and nothing twice")
+    app.close()
+    retroarch.closed, retroarch = True, None
+    time.sleep(2.5)
+
+
+other_way("RetroArch at its menus", 0, 1000)
+other_way("RetroArch after a final horn", 1, 1, final()[24 * 7:])
+done.clear()
+retroarch = RetroArch(1, final()[24 * 7:])
+H.status.set("waiting", say=False)
+while H.status.state != "recording":                          # one game at a time: Port Two's comes after it
+    time.sleep(0.05)
+app = App(menus() + final(), "watch", stay=True)
+time.sleep(20)
+check(sorted("source" in d[0] for d in done) == [False, True], f"both left at a final score: each game recorded once ({len(done)} recordings)")
+app.close()
+retroarch.closed, retroarch = True, None
+time.sleep(2.5)
+done.clear()
+retroarch = RetroArch(0)
+while H.status.state != "recording":
+    time.sleep(0.05)
+app = App(menus() + GAME, "watch", stay=True)
+time.sleep(5)
+check(not done and chaos.feed is None and H.status.state == "recording", "a game being recorded in RetroArch: Port Two is left alone")
+app.close()
+retroarch.closed, retroarch = True, None
+time.sleep(2.5)
+
+done.clear()
+app = App(menus(), "watch", stay=True)
+while not (chaos.last and chaos.last.frame):
+    time.sleep(0.05)
+connected, retroarch = chaos.feed, RetroArch(3)
+time.sleep(2.5)                                               # found at its menus
+retroarch.other = True
+time.sleep(4)
+check(not done and chaos.feed is connected and H.status.state != "recording", "another game loaded into RetroArch: Port Two is kept")
+app.close()
+retroarch.closed, retroarch = True, None
+time.sleep(2.5)
 
 kept, all_samples, _ = play(menus() + GAME, "watch", pause=(len(GAME) // 2, retroarch_starts))
 check(bool(kept) and all_samples == samples and "source" in kept, "a game paused while it is recorded: RetroArch doesn't cut it short")

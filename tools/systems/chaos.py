@@ -436,6 +436,7 @@ last = None                     # the game attached: again, if asked while it is
 refused = None                  # (feed, rom, crc) of a loaded game that isn't NHL '94: not read again every time
 search, found = None, []        # the thread looking for a game, and what it found
 asked = 0.0                     # when attach() was last called: the thread stops once nobody asks any more
+left, leaving = False, threading.Lock()     # leave() was called while the thread was at it: it lets go itself
 
 
 def find_feed():
@@ -461,10 +462,14 @@ def attach(wait=0.25):
     """The game running in Port Two, or None. The looking is done by a thread of its own, and waited for this long at
     most: where nothing listens on a port Windows takes its time to say so, and RetroArch, which is looked for
     between two calls, must not be found later for it. What the thread finds after that is the next call's answer."""
-    global search, asked
+    global search, asked, left
+    if left and search and search.is_alive():
+        return None
     asked = time.monotonic()
+    if left:
+        search, left = None, False
     if not search:
-        search = threading.Thread(target=lambda: found.append(look_for_game()), daemon=True)
+        search = threading.Thread(target=look, daemon=True)
         search.start()
     search.join(wait)
     if search.is_alive():
@@ -472,6 +477,15 @@ def attach(wait=0.25):
     search = None
     emu = found.pop() if found else None
     return emu if emu and not emu.gone else None
+
+
+def look():
+    emu = look_for_game()
+    with leaving:
+        if left:
+            close_feed()
+        else:
+            found.append(emu)
 
 
 def look_for_game():
@@ -518,9 +532,25 @@ def look_for_game():
     return emu
 
 
+def pending(emu):
+    """Whether frames wait to be read (advance() has one at once)."""
+    return bool(emu.p_feed.queue)
+
+
 def leave():
     """Done with the app for now, for a game in RetroArch: the connection is closed, so its frames don't pile up unread
     and none from long ago are recorded as a game later. attach() connects again."""
+    global asked, left
+    with leaving:
+        looking = search and search.is_alive() and not found
+        found.clear()
+        if looking:
+            left, asked = True, float("-inf")
+        else:
+            close_feed()
+
+
+def close_feed():
     global feed, last
     if feed:
         feed.close()
