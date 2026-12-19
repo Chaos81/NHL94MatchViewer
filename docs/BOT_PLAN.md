@@ -435,13 +435,15 @@ setup DIR` / `serve DIR ROM`):
 - **Difficulty** (2026-12-18, the user: a number from 0 to 100; `bot_level.py`, NHL94_NET_LEVEL, 100 if unset; the
   online command's default 75 on both systems): the bot's presses a few frames late (2 at 75, 4 at 50, 8 at 25, 16 at 0)
   and its dials (its goalie; on the Genesis the right check too) at the same share. Against itself at full strength,
-  whole games, manual goalies (`bot_level_test.py`, 9-12 games each): goals a game at 75 / 50 / 25 / 0, Genesis -1.8,
-  -3.0, -5.3, -7.6 (each +- 0.7 to 0.9), SNES -1.9, -4.0, -4.8, -7.2 (+- 0.4 to 0.7). The dials alone at 75, no delay:
+  whole games, manual goalies (`bot_level_test.py`, 12 games each): goals a game at 75 / 50 / 25 / 0, Genesis -1.2,
+  -3.5, -5.3, -7.3 (each +- 0.7 to 0.9; corrected the same day: seven games the test script had left at a menu between
+  periods, two of them with the weaker side ahead, were first left out: -1.8, -3.0, -5.3, -7.6), SNES -1.9, -4.0, -4.8, -7.2 (+- 0.4 to 0.7). The dials alone at 75, no delay:
   -0.7 +- 0.9 and +0.9 +- 0.8. The first try, 8 frames late at 75 and 30 at 0, lost by 5 at 75 and by 7-8 from 50 down:
   dekes and one-timers are timed to the frame.
 - **Netplay chat** (2026-12-18, the user's idea): the host's log has every chat line, so the person types `60` for
   another difficulty at once, or `gens3v3` or `gens3v3 60` for another ROM of NHL94_NET_ROMS (the launcher has them all on the
-  machine): bot_net.py starts RetroArch again with it and the person reconnects with the same ROM. Only a whole line
+  machine): bot_net.py starts RetroArch again with it and the person reconnects with the same ROM. `gens3v3 60` while
+  already on gens3v3 only changes the difficulty (until bundle b742956 it ended the game). Only a whole line
   that is a command counts, from the person on the other controller; chat worded like RetroArch's own messages no
   longer moves the bot. Tested with a second RetroArch on a virtual screen, Tab pressed and the lines typed: six
   switches, Genesis and SNES both ways, the port open again 1.4-1.7 s (real) after the typing began. While the chat box

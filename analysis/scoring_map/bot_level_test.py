@@ -13,21 +13,24 @@ from bot_level import Leveled
 
 
 class Quiet:
-    """A Genesis bot with its pad let go at the break between periods (the clock full and still for 400 frames): there a
-    held direction moves the menu's line off the one START takes, and the game never went on (9 of 80, 2026-12-18).
-    Online the bot isn't in play there and the person has the menu."""
+    """A Genesis bot with its pad let go from a period's end to the next one's first faceoff, as online (bot_live.in_play):
+    at the break a held direction moves the menu's line off the one START takes or opens a page START doesn't close, and
+    the game never went on (9 of 80, 2026-12-18; letting go only after 400 frames still lost 5 games)."""
 
     def __init__(self, bot):
-        self.bot, self.last, self.still = bot, None, 0
+        self.bot, self.period, self.ran = bot, None, True
 
     def __getattr__(self, name):
         return getattr(self.bot, name)
 
     def step(self, m):
-        c = (m.w(0xC466), m.w(0xC468))
-        self.still = self.still + 1 if c == self.last else 0
-        self.last = c
-        return [] if c[1] == 300 and self.still > 400 else self.bot.step(m)
+        per, clock = m.w(0xC466), m.w(0xC468)
+        if per != self.period:
+            self.ran = self.period is None              # a game's start state is already in play
+            self.period = per
+        if 0 < clock < 300 or m.w(0xC2EE) & 1:          # sf2faceoff: the first faceoff is being set up
+            self.ran = True
+        return self.bot.step(m) if self.ran and clock else []
 
 
 def play(system, level, n, lag=None):

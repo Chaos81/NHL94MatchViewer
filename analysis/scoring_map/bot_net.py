@@ -38,7 +38,8 @@ and waits until the person has taken player 1, then rejoins (player 2); from pla
 Netplay chat (2026-12-18, the user: RetroArch's chat key, then a line; the host logs it as "nickname: text"): the person
 types a number from 0 to 100 for another difficulty at once, or a name (`gens3v3`, or `gens3v3 60`) for another ROM
 of NHL94_NET_ROMS: RetroArch is started again with it, so they load the same ROM and reconnect (same address and
-password). Only a whole line that is one of these does anything; the bot can't answer in chat.
+password); with the name of the ROM already being played only the difficulty changes. Only a whole line that is one of
+these does anything; the bot can't answer in chat.
 
 python bot_net.py RETROARCH_FOLDER [version]   (the folder holding retroarch_bot.exe, retroarch.cfg and logs/)
 python bot_net.py serve RETROARCH_FOLDER RETROARCH CORE ROM [version]   (RetroArch started by this script, then run (the
@@ -486,12 +487,15 @@ def run(folder, version, system="genesis", host=None, rom=None, level=100, pract
                 chat = ports.chat(line)
                 if chat:
                     do = chat_command(chat[1], roms) if chat[0] == ports.name else None
+                    here = do and do[0] == "rom" and Path(roms[do[1]]["file"]).resolve() == Path(rom or "").resolve()
+                    if here and do[2] is not None:      # the ROM being played and a number: no restart, the game goes on
+                        do = ("level", do[2])
                     if do and do[0] == "level":
                         level = do[1]
                         if bot is not None:
                             bot.set_level(level)
                         said = f"difficulty {level} of 100 from now on"
-                    elif do and do[2] is None and Path(roms[do[1]]["file"]).resolve() == Path(rom or "").resolve():
+                    elif here:
                         said = f"{do[1]} is the ROM already: nothing changes"
                     elif do and not Path(roms[do[1]]["file"]).is_file():
                         said = f"{do[1]} isn't here (yet): nothing changes"
