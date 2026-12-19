@@ -70,6 +70,12 @@ for the user's online league community (RetroArch 1.17, Genesis Plus GX and Snes
 - Two game folders: the project (`captures/`, `matches/`, used when `tools/nhl94_helper.py` runs on its own: tests)
   and `Documents\NHL94 Viewer` (the real games: the exe's home, and every launcher .bat sets `NHL94_HOME` to it, as
   any tool can). Recordings, matches, ROM copies, sprites, sounds and build output are git-ignored.
+- `tools/systems/chaos.py`: games in Port Two, through its RAM API (a WebSocket on 127.0.0.1:8095-8099) instead of
+  reading RetroArch; a queue of whole frames with emulated time (`advance`, `game_time`: the helper's `look`, `rest`,
+  `seconds_now`), on Windows, macOS (`NHL94 Helper.command`) and Linux. Its recordings have `source` and `match_id`
+  (the same for every recording of a match: `Recording.match_id`) in capture.json (the season page doesn't use
+  them yet), `played_at` (UTC; a replay's game is listed by it) and, when the game can't be trusted, `unreliable`
+  (`season.unreliable`: in no season). A new session in the app ends a recording, unless the same game goes on (a resync). Test: `python tests/helper_port_two.py` (no Port Two, recording or ROM needed).
 - `NHL94 Helper.bat` / `dist\NHL94 Helper.exe`: `tools/nhl94_helper.py` waits for RetroArch, records each game (live
   play only), converts it, serves http://localhost:9494/helper.html (games list, viewer, season page). Live broadcast:
   `--broadcast <channel> --bucket <bucket>` with `tools/live_broadcast.py` (user's launcher not in git).

@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from share_game import load_js_object  # noqa: E402
-from season import apply_fill  # noqa: E402
+from season import apply_fill, unreliable  # noqa: E402
 
 FOLDERS = [ROOT, Path.home() / "Documents" / "NHL94 Viewer"]
 SKIP = ("_live", "snes_NHL94_Classic_state", "snes_SDL", "explore1_menus")  # tests, as tests/check_matches.py skips them
@@ -41,6 +41,10 @@ def check_folder(folder, v):
         if path.name == "season.js" or path.name.startswith("_") or path.stem.startswith(SKIP):
             continue
         name, sp = path.stem, matches / f"{path.stem}.summary.json"
+        if unreliable(name, folder / "captures"):
+            if name in in_season:
+                problems.append(f"{name}: unreliable, but in season.js")
+            continue
         try:
             m = json.loads(load_js_object(path))
         except Exception:

@@ -13,9 +13,9 @@ import systems  # noqa: E402
 from systems.genesis import Emulator  # noqa: E402,F401  (kept for older scripts that import it from here)
 
 if __name__ == "__main__":
-    emu = systems.attach()
+    emu = systems.attach(30)
     if not emu:
-        print("RetroArch with a supported core (Genesis Plus GX) and a game loaded was not found")
+        print("RetroArch with a supported core (Genesis Plus GX) and a game loaded, or Port Two with Companion apps on, was not found")
     else:
         system = systems.get(emu.system)
         view = system.View(emu)

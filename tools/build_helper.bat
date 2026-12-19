@@ -21,7 +21,7 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name "NHL94 Help
   --hidden-import live_broadcast --hidden-import live_overlay ^
   --exclude-module live_s3 --exclude-module boto3 --exclude-module botocore ^
   --hidden-import systems --hidden-import systems.common --hidden-import systems.process ^
-  --hidden-import systems.genesis --hidden-import systems.snes ^
+  --hidden-import systems.genesis --hidden-import systems.snes --hidden-import systems.chaos ^
   --add-data "%VIEWER%;." --add-data "%ROOTDIR%\helper.html;." --add-data "%ROOTDIR%\season.html;." --add-data "%ROOTDIR%\overlay.html;." --add-data "%ROOTDIR%\rink_gens.js;." ^
   --add-data "%ROOTDIR%\rink_benches.js;." --add-data "%ROOTDIR%\rink_gens.png;." ^
   --add-data "%ROOTDIR%\rink_snes.js;." --add-data "%ROOTDIR%\rink_benches_snes.js;." --add-data "%ROOTDIR%\rink_snes.png;." ^

@@ -857,12 +857,23 @@ def heat_file(name):
                    + json.dumps(data, separators=(",", ":")) + ";\n", encoding="utf-8")
 
 
+def unreliable(name, captures=None):
+    """Why a recording can't be trusted (capture.json's "unreliable": a replay that stopped matching its recording,
+    netplay sides whose games differed), or None. Such a game can be watched but counts in no season."""
+    try:
+        return json.loads(((captures or ROOT / "captures") / name / "capture.json").read_text(encoding="utf-8")).get("unreliable")
+    except (OSError, ValueError):
+        return None
+
+
 def season():
     """Every converted game's summary, newest first, with the seasons and the teams of the ROMs played. Makes any
     heat-map file that is missing on the way."""
     when, games = dates(), []
     for path in sorted(MATCHES.glob("*.js")):
         if path.name == "season.js" or path.name.startswith("_"):  # "_": the live broadcast's work and tests, never games
+            continue
+        if unreliable(path.stem):
             continue
         try:
             games.append(summary(path.stem, when.get(path.stem)))
